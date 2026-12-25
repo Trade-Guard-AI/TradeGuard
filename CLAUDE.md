@@ -190,7 +190,7 @@ Done when: `python src/run_pipeline.py --input samples` finishes without errors.
 2. **Never change a column name or file name** without telling the Data role and every reader of that file; update section 3 in the same commit.
 3. **Run `python src/run_pipeline.py --input samples/` before every push.** Never push code that breaks it.
 4. **No data leakage:** only `evaluate.py` reads `labels.csv`.
-5. **No new dependency** without adding it to `requirements.txt` and telling the group.
+5. **No new dependency** without adding it to `requirements.txt` and telling the group. Test-only tools (such as pytest) just need adding; no need to tell anyone.
 6. Keep code simple and readable; every teammate must be able to explain any file to judges.
 7. Use AI tools freely, but understand every line, and note the use for the generative AI disclosure in the paper.
 8. Facts in the paper, video and alerts come only from verified sources (see the proposal doc's Additional notes). Do not invent figures.
@@ -217,3 +217,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | --- | --- | --- |
 | 2026-12-25 | First version | Role 1 |
 | 2026-12-25 | Repo starts empty; file structure and per-file TODOs added (sections 4 and 5) | Role 1 |
+| 2026-12-25 | Rule 5: test-only tools go in `requirements.txt` without telling the group | Role 1 |
