@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.DS_Store
+.ipynb_checkpoints/
+
+# Generated: rebuild with  python src/run_pipeline.py --generate 5000
+data/*.csv
+outputs/*.csv

@@ -1,0 +1,219 @@
+# CLAUDE.md: TradeGuard AI
+
+Shared context for every team member and for Claude Code. Read this before writing code or text.
+The full design is in `docs/DESIGN.md`. If this file and the design disagree, this file wins for code; tell the team so both get fixed.
+
+## 1. What we are building
+
+TradeGuard AI follows every import payment that leaves Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong.
+
+- **Problem:** Sri Lanka loses an estimated USD 4.1 billion a year to trade misinvoicing (Global Financial Integrity). About USD 715 million was sent abroad between 2023 and 2026 as advance payments for imports that never arrived, often through 105 short-lived companies that kept changing names.
+- **Blind spot:** Customs checks a payment only when a customs declaration is filed for a shipment. If goods never arrive, no declaration exists, so nothing is checked.
+- **Our approach:** start from the payment and ask: did the goods arrive, and do they match what was paid for?
+- **Competition:** AIconomy International AI Challenge 2026/27 (Sri Lanka Edition). Deliverables: working prototype, 3 to 5 page concept paper, video of at most 10 minutes.
+
+## 2. Data
+
+Real bank and customs records are confidential. We use **synthetic data** built on real product codes and prices (CEPII BACI), with fraud cases planted so we can measure accuracy. Always say so openly in the paper and video.
+
+- **Snapshot date:** `2026-12-01`. All "days since payment" are counted to this date.
+- **Payment window:** `2024-01-01` to `2026-12-01`.
+- **Split:** by company (each importer TIN is entirely in train or test), 70/30. Never split randomly.
+- **Size parameter:** `generate_data.py --payments N` (default 5000; sample run uses 50).
+
+### Target sizes (full run)
+
+| Table | Rows |
+| --- | --- |
+| companies | ~500 (about 40 shell companies in about 8 linked groups) |
+| payments | ~5,000 |
+| declarations | ~6,000 |
+| reference_prices | 30 to 50 HS codes |
+
+### Planted cases (share of payments)
+
+| Case | Share | Rule |
+| --- | --- | --- |
+| normal | ~78% | Goods arrive within expected transit time; value and goods match |
+| legitimate_delay | ~6% | Goods arrive late but genuinely (long route, partial shipments) |
+| phantom | ~5% | Payment made, no declaration ever; often a new company linked to others |
+| undervalued | ~4% | Declared value far below amount paid |
+| wrong_goods | ~3% | Declared HS code or description differs from what was paid for |
+| overpriced | ~3% | Paid USD per kg far above the reference range |
+| open | small | Paid shortly before the snapshot; still legitimately in transit; NOT fraud |
+
+About 20% of genuine matches are **messy**: typos in supplier names, changed invoice numbers, one payment split across several declarations.
+
+## 3. Schema (frozen; change only through the Data role)
+
+### Input tables (`data/`)
+
+| File | Columns |
+| --- | --- |
+| `payments.csv` | payment_id, importer_tin, supplier_name, supplier_country, supplier_account, amount_usd, payment_date, payment_terms (advance / on_arrival), invoice_no, goods_description, hs_code |
+| `declarations.csv` | cusdec_id, importer_tin, supplier_name, origin_country, hs_code, goods_description, quantity_kg, declared_value_usd, invoice_no, arrival_date, payment_ref (may be empty or messy) |
+| `companies.csv` | tin, company_name, registration_date, address, directors, bank_account, previous_names |
+| `reference_prices.csv` | hs_code, median_usd_per_kg, low_usd_per_kg, high_usd_per_kg, usual_origin_countries |
+| `labels.csv` | payment_id, fraud_type (none / phantom / undervalued / wrong_goods / overpriced), is_legitimate_delay, is_open |
+
+`labels.csv` is for evaluation only. **No module except `evaluate.py` may read it.**
+
+### Intermediate files (`outputs/`)
+
+| File | Written by | Columns |
+| --- | --- | --- |
+| `matches.csv` | match.py | payment_id, cusdec_id, match_score (0 to 1), match_method (tin_exact / fuzzy / embedding). Several rows per payment allowed; unmatched payments have none |
+| `flags.csv` | flags.py | payment_id, flag_type (no_arrival / undervalued / wrong_goods / overpriced), days_since_payment, detail |
+| `company_links.csv` | network.py | tin, cluster_id, cluster_size, linked_flagged_count, link_reasons (shared_address / shared_director / shared_account / renamed) |
+| `scores.csv` | rank.py | payment_id, risk_score (0 to 1), rank |
+| `alerts.csv` | explain.py | payment_id, importer_tin, amount_usd, risk_score, rank, reason |
+| `results.csv` | evaluate.py | method (ours / baseline_180_days / baseline_no_match), precision, recall, false_positive_rate |
+
+Conventions: dates as `YYYY-MM-DD`; money in USD as floats; IDs as strings; CSV with a header row, UTF-8, comma separated.
+
+## 4. Repo structure
+
+The repo starts with this file, `README.md`, `requirements.txt`, `.gitignore`, `docs/DESIGN.md` and empty `src/`, `samples/`, `data/` and `outputs/` folders. Each owner creates their own files in `src/` from the TODO list in section 5.
+
+```
+tradeguard/
+  CLAUDE.md              # this file
+  docs/DESIGN.md         # full design
+  README.md              # setup, run commands, who owns which file
+  requirements.txt
+  .gitignore             # ignores data/*.csv, outputs/*.csv, __pycache__/, .venv/
+  src/
+    generate_data.py     # Role 2
+    match.py             # Role 1
+    flags.py             # Role 4
+    network.py           # Role 4
+    rank.py              # Role 3
+    evaluate.py          # Role 3
+    explain.py           # Role 5
+    app.py               # Role 5 (Streamlit)
+    run_pipeline.py      # Role 4
+  samples/               # Role 2 commits: 50-row sample of every input table
+  data/                  # created by generate_data.py (not committed)
+  outputs/               # created by the pipeline (not committed)
+```
+
+## 5. File-by-file TODO
+
+Shared rules for every script in `src/`:
+
+- A `main()` that reads its input CSVs and writes its output CSV with exactly the columns in section 3, in that order.
+- Two arguments: `--input` (default `data`) and `--outputs` (default `outputs`), so it also runs with `--input samples`.
+- Runnable on its own from the repo root, for example `python src/match.py --input samples`.
+
+Run order: generate_data, match, flags, network, rank, explain, evaluate, then `streamlit run src/app.py`.
+
+### `src/generate_data.py` (Role 2)
+Reads: BACI reference data. Writes: `data/` payments, declarations, companies, reference_prices, labels.
+- [ ] Arguments `--payments N` (default 5000), `--seed 42`, `--out data`
+- [ ] Companies, including about 40 shell companies in about 8 linked groups (shared address, director, bank account or previous name)
+- [ ] Reference prices for 30 to 50 HS codes from CEPII BACI
+- [ ] Payments 2024-01-01 to 2026-12-01 with realistic amounts, products and origins
+- [ ] Declarations with realistic transit times per origin
+- [ ] All planted cases in section 2, with labels
+- [ ] About 20% messy matches (supplier-name typos, changed invoice numbers, split shipments)
+- [ ] Commit the 50-row sample to `samples/` tonight (`--payments 50 --out samples`)
+
+Done when: a full run finishes in seconds and every case type appears in the sample.
+
+### `src/match.py` (Role 1)
+Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
+- [ ] Candidate declarations = same importer_tin
+- [ ] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
+- [ ] Keep candidates above a threshold; allow several declarations per payment
+- [ ] Optional: embedding similarity for goods descriptions
+- [ ] Report how many messy matches are recovered on the sample
+
+Done when: genuine messy matches are found and phantom payments get no match.
+
+### `src/flags.py` (Role 4)
+Reads: payments, declarations, matches, reference_prices. Writes: `outputs/flags.csv`.
+- [ ] `no_arrival`: unmatched after expected transit time for the origin plus an allowance
+- [ ] Never flag payments in the open window before the snapshot date
+- [ ] `undervalued`: declared value far below amount paid
+- [ ] `wrong_goods`: declared HS code or description differs from the payment
+- [ ] `overpriced`: paid USD per kg above the reference high
+- [ ] `detail` text includes the numbers behind the flag
+
+Done when: each flag type fires on its planted cases in the sample.
+
+### `src/network.py` (Role 4)
+Reads: companies, payments, flags. Writes: `outputs/company_links.csv`.
+- [ ] NetworkX graph: edges for shared address, director, bank account, previous name
+- [ ] Clusters = connected groups; cluster_size; link_reasons
+- [ ] linked_flagged_count = flagged companies in the same cluster
+
+Done when: the planted shell-company groups come out as clusters.
+
+### `src/rank.py` (Role 3)
+Reads: payments, flags, company_links. Writes: `outputs/scores.csv`.
+- [ ] Features: days since payment vs expected transit, value ratio, price ratio, company age at payment, cluster size, flagged neighbours
+- [ ] Train a scikit-learn model on training companies only (split by TIN, 70/30)
+- [ ] risk_score 0 to 1 and rank for every payment
+
+Done when: legitimate delays score clearly lower than phantom imports.
+
+### `src/evaluate.py` (Role 3)
+Reads: payments, matches, scores, labels (the only file allowed to read labels). Writes: `outputs/results.csv`.
+- [ ] Test companies only; exclude open-window payments
+- [ ] Our model vs baseline_180_days vs baseline_no_match
+- [ ] Precision, recall, false-positive rate; recall at a fixed false-positive rate; results per fraud type
+- [ ] Results table ready for paper section 6
+
+### `src/explain.py` (Role 5)
+Reads: payments, scores, flags, company_links. Writes: `outputs/alerts.csv`.
+- [ ] One plain-language reason per flagged payment, built from templates per flag type
+- [ ] Use real numbers: amount, days, value gap, price ratio, company age, linked flagged companies
+- [ ] Optional LLM rewording, never adding facts
+
+### `src/app.py` (Role 5)
+Reads: outputs (alerts, company_links) and inputs (payments, declarations, companies).
+- [ ] Ranked alert list with filters (flag type, amount)
+- [ ] Alert detail: payment next to its declaration(s), reason, risk score
+- [ ] Network view of the importer's cluster
+- [ ] Demo flow for the video
+
+### `src/run_pipeline.py` (Role 4)
+- [ ] Runs every step above in order with shared `--input` and `--outputs`
+- [ ] `--generate N` option to rebuild `data/` first
+- [ ] Prints row counts per step and fails loudly on a missing column
+
+Done when: `python src/run_pipeline.py --input samples` finishes without errors.
+
+## 6. Rules for everyone (and for Claude Code)
+
+1. **Edit only your own module** unless the owner agrees.
+2. **Never change a column name or file name** without telling the Data role and every reader of that file; update section 3 in the same commit.
+3. **Run `python src/run_pipeline.py --input samples/` before every push.** Never push code that breaks it.
+4. **No data leakage:** only `evaluate.py` reads `labels.csv`.
+5. **No new dependency** without adding it to `requirements.txt` and telling the group.
+6. Keep code simple and readable; every teammate must be able to explain any file to judges.
+7. Use AI tools freely, but understand every line, and note the use for the generative AI disclosure in the paper.
+8. Facts in the paper, video and alerts come only from verified sources (see the proposal doc's Additional notes). Do not invent figures.
+
+## 7. Stack
+
+Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, NetworkX, Streamlit.
+
+## 8. Scope
+
+- **Must have:** synthetic data, matching, flags, risk ranking, explanations, dashboard (alert list and detail), evaluation vs both baselines.
+- **Nice to have:** network view in the dashboard, embedding matching, LLM-written explanations.
+- **Out of scope:** real bank or customs data, ASYCUDA connection, user accounts, production deployment.
+
+## 9. Keeping this file current
+
+- Anyone who changes a shared decision (schema, file names, run commands, thresholds others depend on) updates this file **in the same commit**.
+- Add a line to the change log below with the date and what changed.
+- Read the change log after every `git pull`.
+
+### Change log
+
+| Date | Change | By |
+| --- | --- | --- |
+| 2026-12-25 | First version | Role 1 |
+| 2026-12-25 | Repo starts empty; file structure and per-file TODOs added (sections 4 and 5) | Role 1 |

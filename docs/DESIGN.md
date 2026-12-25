@@ -1,0 +1,134 @@
+# TradeGuard AI: Design Document
+
+AIconomy International AI Challenge 2026/27, Sri Lanka Edition.
+Shared coding context (schema, rules, repo layout) lives in [`CLAUDE.md`](../CLAUDE.md); this document explains what we are building and why.
+
+## 1. Summary
+
+TradeGuard AI follows every import payment that leaves Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It matches bank payment reports to customs declarations, checks values against market prices, links related shell companies, ranks every case by fraud risk and explains each alert in plain language.
+
+## 2. Problem
+
+- Sri Lanka loses an estimated **USD 4.1 billion a year** to trade misinvoicing (Global Financial Integrity).
+- About **USD 715 million** was sent abroad between 2023 and 2026 as advance payments for imports that never arrived (CID investigation).
+- Investigators found **105 companies** that repeatedly changed names and dissolved within about six months.
+- Parliament's Committee on Public Finance found failures by banks, Customs and the Import and Export Control Department in reconciling outward remittances with imports.
+- Since **19 June 2026** (Gazette No. 2493/39), banks must report every import payment to Customs, with the importer's TIN, beneficiary details, amount, invoice number and goods description.
+
+## 3. The gap
+
+| | Existing Customs check | TradeGuard |
+| --- | --- | --- |
+| Triggered by | A customs declaration being filed | A payment being made |
+| Question asked | Does the payment listed on this declaration exist? | Did the goods for this payment ever arrive, and do they match? |
+| Phantom imports | Never checked: no declaration, no check | Flagged when goods don't arrive in the expected time |
+| Output | Pass or error | Ranked alerts with reasons |
+
+Customs itself said the phantom imports fell outside its remit because it only acts once goods arrive. TradeGuard complements Customs and the Central Bank's Financial Intelligence Unit; it does not replace them.
+
+## 4. Records compared
+
+| | Record A: bank payment report | Record B: customs declaration |
+| --- | --- | --- |
+| Shows | Money that left Sri Lanka | Goods that arrived |
+| Key fields | Importer TIN, supplier, account, amount, date, invoice, goods description | Importer TIN, supplier, HS code, goods, quantity, declared value, invoice, origin, arrival date |
+
+Reference: CEPII BACI trade data for normal USD per kg and usual origin countries per HS code.
+
+## 5. Features
+
+| # | Feature | Why it needs AI rather than a lookup |
+| --- | --- | --- |
+| 1 | Payment tracking | Expected arrival time depends on product and route |
+| 2 | Shipment matching | TIN finds the company, but invoices, supplier names and amounts rarely match exactly, and payments and shipments are often many-to-many |
+| 3 | Mismatch flags | No arrival, value gap, wrong goods, abnormal price against market norms |
+| 4 | Shell-company network | Hidden links through shared owners, addresses, accounts and renames |
+| 5 | Risk ranking | Separates normal delays (legally up to 6 months to 2 years) from phantom-import patterns |
+| 6 | Plain-language alerts | Turns scores into reasons an investigator can act on |
+| 7 | Dashboard | Ranked alerts, detail view, network view |
+
+Example alert: "USD 100,000 paid on 19 June to a supplier in Country X. No matching goods after 220 days. Importer registered 3 weeks before payment and shares an address with 4 other flagged companies."
+
+## 6. Architecture
+
+```
+bank payment reports ─┐
+                      ├─> 1 match ─> 2 flag ─> 3 link companies ─> 4 rank ─> 5 explain ─> 6 dashboard
+customs declarations ─┘        ^
+trade price data ──────────────┘ (used by flag)
+```
+
+Each step is a separate Python file with fixed CSV inputs and outputs (see `CLAUDE.md` sections 3 to 5), so all five team members build in parallel against sample data.
+
+## 7. Methods
+
+- **Matching:** filter by importer TIN; score candidate declarations on supplier-name similarity (rapidfuzz, optional embeddings), invoice similarity, HS code agreement, amount closeness and date order; keep matches above a threshold; allow one payment to match several declarations.
+- **Flags:** `no_arrival` after expected transit time plus allowance (payments in the open window before the snapshot are never flagged); `undervalued` when declared value is far below the amount paid; `wrong_goods` when HS code or description differs; `overpriced` when paid USD per kg is above the reference high.
+- **Network:** a graph of companies with edges for shared address, director, bank account or previous name; connected groups become clusters with a count of flagged members.
+- **Risk ranking:** a scikit-learn model (gradient boosting, or Isolation Forest if labels are too few) on features such as days since payment versus expected transit, value ratio, price ratio, company age at payment, cluster size and flagged neighbours.
+- **Explanations:** templates filled with the numbers behind each flag; optional LLM rewording without new facts.
+
+## 8. Data
+
+Synthetic, because real records are confidential. Sizes, planted cases, snapshot date and split rules are fixed in `CLAUDE.md` section 2. Key points:
+
+- About 5,000 payments over 2024 to 2026, about 15% fraud across four types, about 6% legitimate delays.
+- About 20% of genuine matches are deliberately messy.
+- Train/test split by company, so the model cannot memorise a shell company.
+
+## 9. Evaluation
+
+- **Metrics:** recall on fraud cases at a fixed false-positive rate; precision; results per fraud type.
+- **Baselines:** (a) flag any payment unmatched after 180 days; (b) flag any unmatched payment.
+- **Success:** catches most planted fraud with few false alarms on legitimate delays, and clearly beats both baselines.
+- **Honesty:** results are on synthetic data; real-world accuracy needs a pilot with real records.
+
+## 10. Responsible AI and limitations
+
+- Decision support for investigators, never an automatic accusation; every alert shows its reasons.
+- Synthetic data cannot capture every real fraud pattern; fraudsters adapt.
+- Deployment needs Customs or the Central Bank, who hold the real data.
+- Based on publicly available information; government agencies may have internal tools we cannot see.
+
+## 11. Deliverables
+
+| Deliverable | Content |
+| --- | --- |
+| Prototype | Pipeline plus Streamlit dashboard, runnable from `run_pipeline.py` |
+| Concept paper (3 to 5 pages) | 1 Problem; 2 Existing systems and gap; 3 Solution and architecture; 4 Dataset; 5a Flags and network method; 5b Risk-ranking method; 6 Results; 7 Impact; 8 Responsible AI and generative AI disclosure; 9 Next steps |
+| Video (max 10 min) | Problem, solution, data, demo, results, impact, team; each person edits their own clip, Role 3 stitches |
+
+## 12. Roles
+
+| Role | Code | Paper | Video |
+| --- | --- | --- | --- |
+| 1. Matching | match.py, repo, submission | 3, 9 | 1:30 to 3:30 |
+| 2. Data | generate_data.py | 2, 4 | 3:30 to 5:15 |
+| 3. Ranking and evaluation | rank.py, evaluate.py | 5b, 6 | 7:15 to 9:00, stitching |
+| 4. Flags, network, integration | flags.py, network.py, run_pipeline.py | 5a, 8 | 5:15 to 7:15 |
+| 5. Dashboard and explanations | app.py, explain.py | 1, 7, formatting | 0:00 to 1:30, 9:00 to 9:30 |
+
+## 13. Schedule
+
+- **Tonight:** pick roles; freeze schema and intermediate files; commit the walking skeleton (all nine stubs run end to end); share samples.
+- **Day 1:** build modules on samples; full dataset at 2 pm; feature freeze and evaluation results at 8 pm; draft paper sections at night.
+- **Day 2:** bug fixes only; paper draft at 12 pm; clips due at 3 pm; final video and paper at 6 pm; submit in the evening.
+
+## 14. Risks
+
+| Risk | Fallback |
+| --- | --- |
+| Schema not agreed tonight | Role 1 decides at 11 pm; `CLAUDE.md` schema is the default |
+| Full dataset late | Continue on samples; evaluate on whatever exists at 6 pm |
+| Embedding matching slow or weak | Fuzzy matching only |
+| Dashboard not connected by 8 pm | Notebook output plus static screenshots |
+| Paper over 5 pages | Cut sections 2 and 7 first |
+
+## 15. Maintaining CLAUDE.md
+
+`CLAUDE.md` is the single source of shared context for the team and for Claude Code.
+
+- It holds: project summary, data rules, frozen schema, repo layout, module contracts, team rules, stack, scope and a change log.
+- Whoever changes a shared decision (schema, file names, run commands, thresholds others rely on) updates `CLAUDE.md` in the **same commit** and adds a change-log line.
+- Everyone reads the change log after each `git pull`.
+- This design document explains the why; `CLAUDE.md` is the rulebook for code. If they disagree, fix both and tell the group.
