@@ -84,6 +84,7 @@ The repo starts with this file, `README.md`, `requirements.txt`, `.gitignore`, `
 tradeguard/
   CLAUDE.md              # this file
   docs/DESIGN.md         # full design
+  docs/CONCEPT_PAPER.md  # concept paper; each role writes its own section
   README.md              # setup, run commands, who owns which file
   requirements.txt
   .gitignore             # ignores data/*.csv, outputs/*.csv, __pycache__/, .venv/
@@ -131,7 +132,7 @@ Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
 - [x] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
 - [x] Keep candidates above a threshold; allow several declarations per payment
 - [ ] Optional: embedding similarity for goods descriptions
-- [x] Report how many messy matches are recovered on the sample (21 of 21 messy declarations on the 2026-12-26 sample, after adding a second pass for missing or replaced invoices)
+- [x] Report how many messy matches are recovered on the sample (55 of 56 declarations, clean and messy, are linked on the current sample; the one missed has a replaced invoice and a misplaced space in the supplier name, which lowers the name similarity to 0.68, under the 0.75 limit; its payment is still matched through the other four parts)
 
 Done when: genuine messy matches are found and phantom payments get no match.
 
@@ -238,4 +239,6 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | `match.py` has a second pass for missing or replaced invoices. These rows have `match_method` fuzzy and `match_score` of at most 0.80, and can be below 0.60, so do not filter matches by score | Role 1 |
 | 2026-12-26 | Split is now 70% training, 15% validation, 15% test; `rank.py` may read labels of training companies only; `rank.py` input list completed; `evaluate.py` also writes `results_by_type.csv` | Role 3 |
 | 2026-12-26 | `evaluate.py` also reads `flags.csv`; `results_by_type.csv` has a new `waiting` row and `flags_only` column; new `--repeats N` option writes `results_repeated.csv`. `results.csv` is unchanged. The limit on honest payments flagged by mistake, used to choose the cutoff, is now 1% instead of 2%. Labels for waiting payments confirmed | Role 3 |
+| 2026-12-26 | Concept paper is written in `docs/CONCEPT_PAPER.md`: each role fills in its own section; Role 1 checks duplicates and mismatches, then makes the PDF | Role 1 |
 | 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |
+| 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
