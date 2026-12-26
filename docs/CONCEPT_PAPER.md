@@ -24,7 +24,7 @@ USE THESE EXACT FACTS, so that all sections agree:
 
 **AIconomy International AI Challenge 2026/27, Sri Lanka Edition**
 
-*Team members: to be added*
+*Team members: Ravindi Fernando, Sathya Abeytunge, Pasandi Ranganath, Nadhiya Nashath, Anuki Wanniarachchi*
 
 ## 1. Problem
 
