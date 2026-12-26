@@ -39,6 +39,11 @@ SCHEMAS = {
 CASE_SHARES = {"normal": .78, "legitimate_delay": .06, "phantom": .05,
                "undervalued": .04, "wrong_goods": .03, "overpriced": .03, "open": .01}
 FRAUD_TYPES = {"phantom", "undervalued", "wrong_goods", "overpriced"}
+MAX_PAYMENT_USD = 500_000
+MAX_SHIPMENT_KG = 50_000
+QUANTITY_SCALE = 1_000_000  # Six decimals preserve small, high-value shipments.
+MESSY_MODES = ("split", "invoice_ocr", "missing_invoice", "split_alias",
+               "reissued", "supplier_typo")
 # These are simulation assumptions, not verified route schedules.
 TRANSIT_DAYS = {"China": 35, "India": 14, "Singapore": 18, "Germany": 55,
                 "United Arab Emirates": 25, "Japan": 40}
@@ -189,7 +194,57 @@ def random_date(rng, earliest, latest):
     return earliest + timedelta(days=rng.randint(0, (latest - earliest).days))
 
 
-def generate_tables(count, seed, references, descriptions):
+def invoice_error(invoice, rng):
+    """Vary OCR, omitted characters and digit transpositions."""
+    method = rng.randrange(3)
+    if method == 0:
+        changed = invoice.replace("0", "O").replace("1", "I")
+        if changed != invoice:
+            return changed
+    positions = [i for i, char in enumerate(invoice) if char.isdigit()]
+    position = rng.choice(positions)
+    if method == 1:
+        return invoice[:position] + invoice[position + 1:]
+    if position < len(invoice) - 1 and invoice[position] != invoice[position + 1]:
+        return invoice[:position] + invoice[position + 1] + invoice[position] + invoice[position + 2:]
+    return invoice[:position] + str((int(invoice[position]) + 1) % 10) + invoice[position + 1:]
+
+
+def supplier_error(supplier, rng):
+    """Introduce different name edits instead of one universal typo."""
+    method = rng.randrange(4)
+    if method == 0:
+        return supplier.replace(" Ltd", " Limited").upper()
+    if method == 1:
+        words = supplier.removesuffix(" Ltd").split()
+        return " ".join(words[1:] + words[:1]) + " Co."
+    positions = [i for i, char in enumerate(supplier[:-4]) if char.isalpha()]
+    position = rng.choice(positions)
+    if method == 2:
+        return supplier[:position] + supplier[position + 1:]
+    return supplier[:position] + supplier[position + 1] + supplier[position] + supplier[position + 2:]
+
+
+def shipment_size(unit_price, rng):
+    """Choose a bounded budget first, then scale weight to the product price.
+
+    These bounds are simulation assumptions, not observed shipment distributions.
+    Use floor rounding to keep the paid amount inside the budget even for gems.
+    """
+    budget = 10 ** rng.uniform(math.log10(5_000), math.log10(MAX_PAYMENT_USD))
+    micro_kg = math.floor(min(MAX_SHIPMENT_KG, budget / unit_price) * QUANTITY_SCALE)
+    if micro_kg < 1:
+        raise ValueError("Unit price too high for the simulation's quantity precision")
+    quantity = micro_kg / QUANTITY_SCALE
+    return quantity, round(quantity * unit_price, 2)
+
+
+def generate_tables(count, seed, references, descriptions, *, truth=None):
+    """Create input tables; optionally collect shipment truth IN MEMORY only.
+
+    truth records are for generator checks, never written into model inputs.
+    They avoid deriving the expected matches from deliberately corrupted fields.
+    """
     rng = random.Random(seed)
     cases = allocate_cases(count, rng)
     company_count = min(count, max(20, round(count / 10)))
@@ -198,7 +253,7 @@ def generate_tables(count, seed, references, descriptions):
     # Messiness is independent of fraud, and no label is embedded in any ID.
     arrived_indices = [i for i, case in enumerate(cases) if case not in {"phantom", "open"}]
     messy_indices = rng.sample(arrived_indices, round(len(arrived_indices) * .20))
-    messy_modes = {index: ("typo", "invoice", "split")[i % 3]
+    messy_modes = {index: MESSY_MODES[i % len(MESSY_MODES)]
                    for i, index in enumerate(messy_indices)}
     payments, declarations, labels = [], [], []
     first_payment = {}
@@ -223,16 +278,22 @@ def generate_tables(count, seed, references, descriptions):
         if terms == "on_arrival":
             paid = arrival  # Existing matcher requires payment <= arrival.
         first_payment[company["tin"]] = min(first_payment.get(company["tin"], paid), paid)
-        quantity = round(rng.uniform(1_000, 20_000), 3)
         unit_price = rng.uniform(product["low_usd_per_kg"], product["high_usd_per_kg"])
         if case == "overpriced":
             unit_price = product["high_usd_per_kg"] * rng.uniform(3, 6)
-        amount = round(quantity * unit_price, 2)
+        quantity, amount = shipment_size(unit_price, rng)
         payment_id = f"PAY{index + 1:07d}"
-        invoice = f"INV-{rng.getrandbits(64):016X}"
-        supplier = f"{origin} Supplier {rng.randrange(1, 201):03d} Ltd"
+        supplier_id = rng.randrange(1, 25)
+        brand = ("Meridian Trading", "Harbour Exports", "Summit Goods", "Orchard Trading")[supplier_id % 4]
+        supplier = f"{origin} {brand} {supplier_id:02d} Ltd"
+        # Short business-style references can resemble other invoices; a TIN is
+        # still necessary, and the invoice alone is not an artificial unique key.
+        sequence = rng.randint(1, 999)
+        invoice = rng.choice([f"INV/{paid.year}/{sequence:04d}",
+                              f"PI-{paid.year % 100:02d}-{sequence:04d}",
+                              f"{supplier_id:02d}-{sequence:04d}"])
         payments.append(dict(zip(SCHEMAS["payments"], [
-            payment_id, company["tin"], supplier, origin, f"{origin}-{rng.randrange(1, 201):03d}",
+            payment_id, company["tin"], supplier, origin, f"{origin}-{supplier_id:03d}",
             amount, paid.isoformat(), terms, invoice, descriptions[product["hs_code"]], product["hs_code"],
         ])))
         labels.append(dict(zip(SCHEMAS["labels"], [
@@ -244,24 +305,45 @@ def generate_tables(count, seed, references, descriptions):
         mode = messy_modes.get(index)
         # About 1.2 declarations per payment overall. Five-part shipments are
         # still one messy payment, rather than five independent payments.
-        parts = 5 if mode == "split" else 1
-        fractions = [1 / parts] * parts
+        parts = 5 if mode in {"split", "split_alias"} else 1
+        # Unequal consignments rather than five identical copies. Integer
+        # micro-kilograms preserve totals for tiny high-value shipments too.
+        total_units = round(quantity * QUANTITY_SCALE)
+        parts = min(parts, total_units)
+        cuts = sorted(rng.sample(range(1, total_units), parts - 1))
+        boundaries = [0] + cuts + [total_units]
+        quantities = [(boundaries[i + 1] - boundaries[i]) / QUANTITY_SCALE for i in range(parts)]
         value = round(amount * rng.uniform(.2, .45), 2) if case == "undervalued" else amount
         shipped_product = rng.choice([p for p in products if p["hs_code"] != product["hs_code"]]) if case == "wrong_goods" else product
-        value_left, quantity_left = value, quantity
-        for part, fraction in enumerate(fractions):
+        value_left = value
+        for part, part_quantity in enumerate(quantities):
+            fraction = part_quantity / quantity
             part_value = round(value * fraction, 2) if part < parts - 1 else value_left
-            part_quantity = round(quantity * fraction, 3) if part < parts - 1 else quantity_left
             value_left = round(value_left - part_value, 2)
-            quantity_left = round(quantity_left - part_quantity, 3)
             arrived = arrival + timedelta(days=part * 2) if terms == "advance" else arrival
+            declared_supplier, declared_invoice = supplier, invoice
+            payment_ref = payment_id if rng.random() < .35 else ""
+            if mode:
+                payment_ref = "" if part % 2 == 0 else payment_id[-4:]
+                declared_supplier = supplier_error(supplier, rng)
+                if mode == "invoice_ocr":
+                    declared_invoice = invoice_error(invoice, rng)
+                elif mode == "missing_invoice":
+                    declared_invoice = ""
+                elif mode == "reissued":
+                    declared_invoice = f"RE/{paid.year}/{rng.randint(1000, 9999)}"
+                elif mode in {"split", "split_alias"}:
+                    declared_invoice = (f"DN-{rng.randint(100, 9999)}-{part + 1}"
+                                        if mode == "split" else invoice_error(invoice, rng))
+            cusdec_id = f"CUS{len(declarations) + 1:07d}"
             declarations.append(dict(zip(SCHEMAS["declarations"], [
-                f"CUS{len(declarations) + 1:07d}", company["tin"],
-                supplier.replace("Supplier", "Suplier") if mode == "typo" else supplier,
+                cusdec_id, company["tin"], declared_supplier,
                 origin, shipped_product["hs_code"], descriptions[shipped_product["hs_code"]],
-                part_quantity, part_value, invoice + "-R" if mode == "invoice" else invoice,
-                arrived.isoformat(), "" if mode else payment_id,
+                part_quantity, part_value, declared_invoice, arrived.isoformat(), payment_ref,
             ])))
+            if truth is not None:
+                truth.append({"payment_id": payment_id, "cusdec_id": cusdec_id,
+                              "messy_mode": mode or "clean"})
     # All companies exist before their first payment; shells are younger.
     for index, company in enumerate(companies):
         if company["tin"] in first_payment and index < shell_count:
@@ -311,6 +393,8 @@ def main():
         f"All companies, payments and declarations are synthetic.\n{source_note}\n"
         f"Seed: {args.seed}; snapshot: {SNAPSHOT}; payments: {args.payments}.\n"
         "Transit times are simulation assumptions. Legitimate delays: 120-338 days.\n"
+        "Shipment assumptions: USD 5,000-500,000 target budgets, at most 50,000 kg, six-decimal weights.\n"
+        "Messiness includes OCR, missing/reissued invoices, name edits and unequal split consignments.\n"
         "No train/test assignment is generated; evaluation must split by company TIN.\n",
         encoding="utf-8",
     )

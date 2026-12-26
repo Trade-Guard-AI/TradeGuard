@@ -21,6 +21,7 @@ $baciFolder = 'C:\Users\Sathya\Desktop\BACI_HS22_V202601'
 .\.venv\Scripts\python.exe src/generate_data.py --payments 5000 --seed 42 --out data --baci "$baciFolder/BACI_HS22_Y2024_V202601.csv" --countries "$baciFolder/country_codes_V202601.csv" --products "$baciFolder/product_codes_HS22_V202601.csv"
 .\.venv\Scripts\python.exe src/match.py --input samples
 .\.venv\Scripts\python.exe -m pytest -q --basetemp=.venv/pytest-temp
+.\.venv\Scripts\python.exe tests/check_generated_matches.py --baci "$baciFolder/BACI_HS22_Y2024_V202601.csv" --countries "$baciFolder/country_codes_V202601.csv" --products "$baciFolder/product_codes_HS22_V202601.csv"
 ```
 
 There are exactly N payments and N evaluation labels. Related declaration and
@@ -80,6 +81,32 @@ the official names.
 - `run_pipeline.py` does not exist yet, so full pipeline verification is pending
   Role 4's implementation. The generator and existing matcher can run separately.
 
+## Shipment sizes and messy records
+
+The original uniform 1,000-20,000 kg range was unsuitable for high-value products
+and produced an approximately USD 49 billion diamond payment. The generator now
+draws a log-uniform USD 5,000-500,000 target budget and derives weight from the
+paid unit price, with a 50,000 kg maximum. Weight is floored to six decimal places
+to preserve small high-value consignments and stay within the budget. The weight
+cap can reduce the final payment below USD 5,000. These bounds are simulation
+choices, not empirical estimates. Overpriced cases use an elevated price but
+still respect the payment cap; the price anomaly is retained.
+
+About 20% of payments with arriving goods receive a messy mode, independently
+of fraud type. Modes cover varied OCR/omission/transposition errors, absent or
+replacement invoices, supplier-name changes, and unequal five-part shipments
+whose invoices can be replaced by delivery-note references. Missing/partial
+payment references accompany these cases. Clean records can lack payment
+references too. Supplier accounts are consistent with supplier identifiers.
+Invoices use short business formats and can resemble other invoices; they are
+not global random keys. More than 20% of declaration rows can be messy because
+one payment can cover several consignments.
+
+The generator optionally collects exact payment-to-declaration links in memory
+before corruption. Tests and the diagnostic use these links, rather than
+reconstructing truth from invoices. These links and messy-mode labels are never
+exported to the model's input CSVs. `labels.csv` remains evaluation-only.
+
 ## Remaining work
 
 1. Coordinate delay/transit assumptions with Roles 1 and 4.
@@ -91,12 +118,31 @@ Real-world detection validation still needs authorized bank/customs records.
 
 - Sample: 50 payments, 58 declarations, 20 companies, 40 reference products and
   50 evaluation labels. All seven case types appear.
-- Full run: 5,000 payments, 5,952 declarations, 500 companies, 40 reference
+- Full run: 5,000 payments, 5,956 declarations, 500 companies, 40 reference
   products and 5,000 evaluation labels.
 - Official product descriptions verified for every payment and declaration in
   both datasets, with no generic HS placeholders.
-- Existing matcher assigned every declaration to its intended payment in both
-  datasets, with no missing or extra matches. This check used generated invoice
-  relationships and did not read `labels.csv`.
-- Generator/matcher regression suite: 28 tests pass. Full pipeline verification
+- Earlier perfect-recovery results applied to the easier dataset and are
+  superseded by the revised diagnostic below. This diagnostic uses recorded
+  in-memory truth and does not read `labels.csv`.
+- Generator/matcher regression suite: 30 tests pass. Full pipeline verification
   remains pending because `src/run_pipeline.py` is not present.
+
+| Data | Method | Correct links / expected | Recovery | Incorrect assignments |
+| --- | --- | --- | --- | --- |
+| Sample | Exact TIN + normalized invoice | 38 / 58 | 65.5% | 0 |
+| Sample | Current matcher | 46 / 58 | 79.3% | 0 |
+| Full | Exact TIN + normalized invoice | 3,949 / 5,956 | 66.3% | 2 |
+| Full | Current matcher | 5,036 / 5,956 | 84.6% | 1 |
+
+Both methods use the same TIN/date candidate filters. Correctness requires the
+right payment/declaration pair, not merely any match. Current matcher recovery
+on messy declarations alone is 9/21 (42.9%) in the sample and 1,276/2,196 (58.1%)
+in full data; clean declarations are all correctly matched. Full details are in
+`docs/data_sources/matching_check.txt`. These are seed-42 simulation diagnostics,
+not real-world performance claims or fraud classification results. The generator
+was not adjusted to force a perfect matcher result; Role 1's module is unchanged.
+
+Maximum observed payments: USD 437,649.83 sample and USD 499,766.14 full.
+Maximum diamond shipment weights (summing consignments per payment): 0.260528 kg
+sample and 0.366514 kg full.
