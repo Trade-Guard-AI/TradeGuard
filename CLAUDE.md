@@ -126,11 +126,11 @@ Done when: a full run finishes in seconds and every case type appears in the sam
 
 ### `src/match.py` (Role 1)
 Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
-- [ ] Candidate declarations = same importer_tin
-- [ ] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
-- [ ] Keep candidates above a threshold; allow several declarations per payment
+- [x] Candidate declarations = same importer_tin
+- [x] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
+- [x] Keep candidates above a threshold; allow several declarations per payment
 - [ ] Optional: embedding similarity for goods descriptions
-- [ ] Report how many messy matches are recovered on the sample
+- [x] Report how many messy matches are recovered on the sample (9 of 9 messy payments on the 2026-12-26 sample; recheck after issue 7 in `docs/OPEN_ISSUES.md`)
 
 Done when: genuine messy matches are found and phantom payments get no match.
 
