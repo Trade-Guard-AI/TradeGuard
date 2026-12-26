@@ -149,9 +149,10 @@ Done when: each flag type fires on its planted cases in the sample.
 
 ### `src/network.py` (Role 4)
 Reads: companies, payments, flags. Writes: `outputs/company_links.csv`.
-- [ ] NetworkX graph: edges for shared address, director, bank account, previous name
-- [ ] Clusters = connected groups; cluster_size; link_reasons
-- [ ] linked_flagged_count = flagged companies in the same cluster
+- [ ] Links: two companies are linked if they share a bank account or a previous name, or if one's previous name is the other's current name. An address and a director link them only when both are shared; one of these alone is not enough, because unrelated firms share buildings and unrelated people share names.
+- [ ] Clusters: connected groups of linked companies. Address-and-director links are dropped from a cluster where they would join two groups that each have at least 3 companies linked by accounts or names. Every company gets a row; an unlinked one has a blank `cluster_id` and `link_reasons`, size 1 and count 0. Several `link_reasons`, directors or previous names in one field are separated by `;`.
+- [ ] `linked_flagged_count`: other companies in the cluster with at least one `no_arrival` flag, not counting the company itself. Other flag types are not counted, because they say little about risk: in two generated sets of 5,000 payments, about 70% of honest companies had a flag of any type, but only about 19% had a `no_arrival` flag.
+  - Known limits: shell companies sharing only an address or only a director are missed, and family firms sharing both are grouped.
 
 Done when: the planted shell-company groups come out as clusters.
 
@@ -235,3 +236,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |
 | 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
 | 2026-12-26 | `no_arrival` rule changed: fixed cutoffs of 30, 90 and 365 days replace expected transit time plus an allowance. They are team choices, not legal limits, though the 365 days for machinery was chosen to equal the usual legal limit. See section 5, `flags.py` | Role 4 |
+| 2026-12-26 | Added `network.py`. An address or a director alone no longer links companies, and `linked_flagged_count` counts only companies with a `no_arrival` flag. See section 5, `network.py` | Role 4 |
