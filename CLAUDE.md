@@ -44,7 +44,9 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 | overpriced | ~3% | Paid USD per kg far above the reference range |
 | open | small | Paid shortly before the snapshot; still legitimately in transit; NOT fraud |
 
-About 20% of genuine matches are **messy**: typos in supplier names, changed invoice numbers, one payment split across several declarations.
+About 20% of payments with arriving goods are **messy**: varied supplier-name edits, OCR errors, missing or replacement invoices, and unequal split consignments with delivery-note references. Invoices use short business-style formats, not long random unique codes. This is a simulation challenge, not a validated description of real data quality. Current matching limits and an exact-invoice baseline are recorded in `docs/data_sources/matching_check.txt`.
+
+Shipment simulation bounds: draw a USD 5,000-500,000 target budget, then derive quantity from the paid unit price, capped at 50,000 kg. A weight cap can make the final value smaller than the target budget. Preserve six decimal places in weights for high-value products such as diamonds. These are demo assumptions, not observed shipment distributions; planted overpriced cases remain above their reference range while staying inside the payment cap.
 
 ## 3. Schema (frozen; change only through the Data role)
 
@@ -224,3 +226,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Removed synthetic-data markers from CSV values and moved run provenance into docs/data_sources | Role 2 |
 | 2026-12-26 | User chose illustrative reference prices for the prototype; real BACI data is optional future work | Role 2 |
 | 2026-12-26 | Following the BACI trial, adopted downloaded HS22 V202601 (trade year 2024) references and official product descriptions; offline demo mode retained | Role 2 |
+| 2026-12-26 | Fixed unrealistic high-value shipment sizes; diversified messy cases; replaced invoice-derived test truth with in-memory links and reported actual matcher limits against an exact-invoice baseline | Role 2 |

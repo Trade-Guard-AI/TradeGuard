@@ -1,9 +1,9 @@
 tin,company_name,registration_date,address,directors,bank_account,previous_names
-000000001,Importer 0001 Ltd,2016-12-27,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000002,Importer 0002 Ltd,2024-09-25,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000003,Importer 0003 Ltd,2023-11-21,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000004,Importer 0004 Ltd,2024-10-05,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000005,Importer 0005 Ltd,2024-10-29,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000001,Importer 0001 Ltd,2023-12-10,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000002,Importer 0002 Ltd,2024-09-17,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000003,Importer 0003 Ltd,2024-08-20,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000004,Importer 0004 Ltd,2025-01-26,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000005,Importer 0005 Ltd,2024-10-07,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
 000000006,Importer 0006 Ltd,2019-09-19,"105, Trade Road, Kandy",Director 0006,LK-000000000006,
 000000007,Importer 0007 Ltd,2015-12-15,"106, Trade Road, Kandy",Director 0007,LK-000000000007,
 000000008,Importer 0008 Ltd,2016-01-25,"107, Trade Road, Kandy",Director 0008,LK-000000000008,

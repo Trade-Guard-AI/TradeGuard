@@ -11,9 +11,9 @@ import generate_data as generator
 import match
 
 
-def generate(count=50):
+def generate(count=50, truth=None):
     references, descriptions = generator.demo_reference_prices()
-    return generator.generate_tables(count, 42, references, descriptions)
+    return generator.generate_tables(count, 42, references, descriptions, truth=truth)
 
 
 @pytest.mark.parametrize("count", [1, 7, 50, 5000])
@@ -34,7 +34,8 @@ def test_counts_schemas_and_reproducibility(count):
 
 
 def test_payment_links_dates_and_fraud_signals():
-    tables, _ = generate(5000)
+    truth = []
+    tables, _ = generate(5000, truth=truth)
     payments, declarations = tables["payments"], tables["declarations"]
     labels = tables["labels"].set_index("payment_id")
     assert payments.payment_id.is_unique
@@ -44,13 +45,14 @@ def test_payment_links_dates_and_fraud_signals():
     assert declarations.arrival_date.le("2026-12-01").all()
     companies = tables["companies"].set_index("tin")
     assert (payments.payment_date >= payments.importer_tin.map(companies.registration_date)).all()
-    # Generator invariants use exact synthetic invoices, independent of matching heuristics.
-    original_invoice = declarations.invoice_no.str.removesuffix("-R")
-    linked = declarations.assign(original_invoice=original_invoice).merge(
-        payments, left_on="original_invoice", right_on="invoice_no", suffixes=("_dec", "_pay"))
+    # Ground truth was recorded before fields were corrupted; no invoice-based
+    # reconstruction and no reads of the evaluation labels file.
+    linked = declarations.merge(pd.DataFrame(truth), on="cusdec_id", validate="one_to_one").merge(
+        payments, on="payment_id", suffixes=("_dec", "_pay"), validate="many_to_one")
     assert len(linked) == len(declarations)
     delay = (pd.to_datetime(linked.arrival_date) - pd.to_datetime(linked.payment_date)).dt.days
     assert delay.between(0, 365).all()
+    assert linked.importer_tin_dec.eq(linked.importer_tin_pay).all()
     arrived_ids = set(linked.payment_id)
     absent_ids = set(labels.index[(labels.fraud_type == "phantom") | labels.is_open])
     assert arrived_ids.isdisjoint(absent_ids)
@@ -104,14 +106,54 @@ def test_baci_rejects_mixed_years(tmp_path):
         generator.baci_reference_prices(baci_path, country_path)
 
 
-def test_sample_matcher_recovers_actual_shipments_only():
-    tables, _ = generate()
+def test_sample_matcher_recovers_clean_shipments():
+    truth = []
+    tables, _ = generate(truth=truth)
     payments, declarations = tables["payments"], tables["declarations"]
-    matches = match.find_matches(payments, declarations)
-    invoice_to_payment = payments.set_index("invoice_no").payment_id
-    actual_payments = declarations.invoice_no.str.removesuffix("-R").map(invoice_to_payment)
-    expected = set(zip(actual_payments, declarations.cusdec_id))
+    clean = pd.DataFrame(truth).query("messy_mode == 'clean'")
+    matches = match.find_matches(payments, declarations.loc[declarations.cusdec_id.isin(clean.cusdec_id)])
+    expected = set(zip(clean.payment_id, clean.cusdec_id))
     assert set(zip(matches.payment_id, matches.cusdec_id)) == expected
+
+
+def test_messy_sample_needs_more_than_exact_tin_and_invoice():
+    truth = []
+    tables, _ = generate(truth=truth)
+    truth = pd.DataFrame(truth)
+    assert set(truth.messy_mode) == {"clean", *generator.MESSY_MODES}
+    payments, declarations = tables["payments"], tables["declarations"]
+    candidates = payments.merge(declarations, on="importer_tin", suffixes=("_pay", "_dec"))
+    exact = candidates.loc[(candidates.invoice_no_pay.map(match.clean_code) ==
+                            candidates.invoice_no_dec.map(match.clean_code)) &
+                           candidates.invoice_no_dec.ne("")]
+    exact_pairs = set(zip(exact.payment_id, exact.cusdec_id))
+    expected = set(zip(truth.payment_id, truth.cusdec_id))
+    # This regression ensures that corruption has a material effect. It is not
+    # a success target for the matcher or a measure of real-world accuracy.
+    assert len(exact_pairs & expected) / len(expected) < .85
+    assert declarations.invoice_no.eq("").any()
+    assert not payments.invoice_no.str.fullmatch(r"INV-[A-F0-9]{16}").any()
+    assert payments.supplier_account.str.len().gt(0).all()
+
+
+def test_price_aware_quantities_bound_diamond_payments():
+    references, descriptions = generator.demo_reference_prices()
+    diamond = dict(zip(generator.SCHEMAS["reference_prices"],
+                       ["710239", 3_400_000, 2_500_000, 5_000_000, "India"]))
+    references = pd.concat([references, pd.DataFrame([diamond])], ignore_index=True)
+    descriptions["710239"] = "Diamonds"
+    truth = []
+    tables, _ = generator.generate_tables(5000, 42, references, descriptions, truth=truth)
+    payments = tables["payments"]
+    assert payments.amount_usd.between(.01, generator.MAX_PAYMENT_USD).all()
+    diamonds = payments.loc[payments.hs_code == "710239"]
+    assert not diamonds.empty
+    links = pd.DataFrame(truth)
+    shipments = tables["declarations"].merge(links, on="cusdec_id")
+    weights = shipments.groupby("payment_id").quantity_kg.sum()
+    assert weights.le(generator.MAX_SHIPMENT_KG + 1e-6).all()
+    assert weights.loc[weights.index.intersection(diamonds.payment_id)].lt(.2).all()
+    assert shipments.quantity_kg.gt(0).all()
 
 
 def test_product_descriptions_keep_leading_zeros_and_official_text(tmp_path):
