@@ -138,21 +138,21 @@ Done when: genuine messy matches are found and phantom payments get no match.
 
 ### `src/flags.py` (Role 4)
 Reads: payments, declarations, matches, reference_prices. Writes: `outputs/flags.csv`.
-- [ ] `no_arrival`: a payment with no row in `matches.csv` is flagged when its age on the snapshot date is more than 30 days (paid on arrival, all goods), 365 days (advance, machinery) or 90 days (advance, everything else). Machinery means HS chapter 84 except 8415 (air conditioners), 8418 (fridges), 8450 (washing machines) and 8471 (computers), which use 90 days. Payments within the cutoff get no row. The cutoffs are team choices, not legal limits, though the 365-day machinery cutoff was chosen to equal the usual legal limit
-- [ ] `undervalued`: declared value far below amount paid
-- [ ] `wrong_goods`: the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value
+- [x] `no_arrival`: a payment with no row in `matches.csv` is flagged when its age on the snapshot date is more than 30 days (paid on arrival, all goods), 365 days (advance, machinery) or 90 days (advance, everything else). Machinery means HS chapter 84 except 8415 (air conditioners), 8418 (fridges), 8450 (washing machines) and 8471 (computers), which use 90 days. Payments within the cutoff get no row. The cutoffs are team choices, not legal limits, though the 365-day machinery cutoff was chosen to equal the usual legal limit
+- [x] `undervalued`: declared value far below amount paid
+- [x] `wrong_goods`: the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value
   - Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
   - Known limit: goods misdescribed under the correct HS code are not flagged.
-- [ ] `overpriced`: paid USD per kg above the reference high
-- [ ] `detail` text includes the numbers behind the flag
+- [x] `overpriced`: paid USD per kg above the reference high
+- [x] `detail` text includes the numbers behind the flag
 
 Done when: each flag type fires on its planted cases in the sample.
 
 ### `src/network.py` (Role 4)
 Reads: companies, payments, flags. Writes: `outputs/company_links.csv`.
-- [ ] Links: two companies are linked if they share a bank account or a previous name, or if one's previous name is the other's current name. An address and a director link them only when both are shared; one of these alone is not enough, because unrelated firms share buildings and unrelated people share names.
-- [ ] Clusters: connected groups of linked companies. Address-and-director links are dropped from a cluster where they would join two groups that each have at least 3 companies linked by accounts or names. Every company gets a row; an unlinked one has a blank `cluster_id` and `link_reasons`, size 1 and count 0. Several `link_reasons`, directors or previous names in one field are separated by `;`.
-- [ ] `linked_flagged_count`: other companies in the cluster with at least one `no_arrival` flag, not counting the company itself. Other flag types are not counted, because they say little about risk: in two generated sets of 5,000 payments, about 70% of honest companies had a flag of any type, but only about 19% had a `no_arrival` flag.
+- [x] Links: two companies are linked if they share a bank account or a previous name, or if one's previous name is the other's current name. An address and a director link them only when both are shared; one of these alone is not enough, because unrelated firms share buildings and unrelated people share names.
+- [x] Clusters: connected groups of linked companies. Address-and-director links are dropped from a cluster where they would join two groups that each have at least 3 companies linked by accounts or names. Every company gets a row; an unlinked one has a blank `cluster_id` and `link_reasons`, size 1 and count 0. Several `link_reasons`, directors or previous names in one field are separated by `;`.
+- [x] `linked_flagged_count`: other companies in the cluster with at least one `no_arrival` flag, not counting the company itself. Other flag types are not counted, because they say little about risk: in two generated sets of 5,000 payments, about 70% of honest companies had a flag of any type, but only about 19% had a `no_arrival` flag.
   - Known limits: shell companies sharing only an address or only a director are missed, and family firms sharing both are grouped.
 
 Done when: the planted shell-company groups come out as clusters.
@@ -189,9 +189,9 @@ Reads: outputs (alerts, company_links) and inputs (payments, declarations, compa
 - [ ] Demo flow for the video
 
 ### `src/run_pipeline.py` (Role 4)
-- [ ] Runs every step above in order with shared `--input` and `--outputs`
-- [ ] `--generate N` option to rebuild `data/` first
-- [ ] Prints row counts per step and fails loudly on a missing column
+- [x] Runs every step above in order with shared `--input` and `--outputs`
+- [x] `--generate N` option to rebuild `data/` first (`generate_data.py` also writes `docs/data_sources/data.txt`)
+- [x] Prints row counts per step and fails loudly on a missing column
 
 Done when: `python src/run_pipeline.py --input samples` finishes without errors.
 
