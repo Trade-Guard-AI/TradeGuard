@@ -18,7 +18,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 
 - **Snapshot date:** `2026-12-01`. All "days since payment" are counted to this date.
 - **Payment window:** `2024-01-01` to `2026-12-01`.
-- **Split:** by company (each importer TIN is entirely in train or test), 70/30. Never split randomly.
+- **Split:** by company (each importer TIN is entirely in one group), 70% training, 15% validation, 15% test. The model learns from training, the alert cutoff is chosen on validation, and results are reported on test. Never split payments randomly. `split_by_company` in `rank.py` makes the split.
 - **Size parameter:** `generate_data.py --payments N` (default 5000; sample run uses 50).
 - **Reference source:** use `--baci PATH --countries PATH --products PATH` with matching annual trade, country-code and product-code files. The current source is BACI HS22 V202601, trade year 2024. `--demo-prices` remains an explicit offline alternative with illustrative prices. See `docs/DATA.md` for commands and limitations. Keep synthetic-data disclosure in documentation; generated CSV values use neutral names and IDs. Evaluation measures performance on planted cases, not real-market accuracy.
 - **Current simulation timing:** `on_arrival` payments use the arrival date. Most completed delays are 120–338 days. A smaller group arrives after 366–730 days, within the matcher's 730-day limit. These are simulation assumptions, not legal deadlines or verified route times.
@@ -38,7 +38,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 | --- | --- | --- |
 | normal | ~76% | Goods arrive within expected transit time; value and goods match |
 | legitimate_delay | ~6% | Goods arrive late but genuinely (long route, partial shipments) |
-| waiting | ~2% | Honest outstanding advances aged 60–180 or 181–364 days. Most in the older group are machinery. Proposed evaluation labels pending Role 3: fraud_type=none, is_legitimate_delay=True, is_open=False. |
+| waiting | ~2% | Honest outstanding advances aged 60–180 or 181–364 days. Most in the older group are machinery. Evaluation labels, confirmed by Role 3: fraud_type=none, is_legitimate_delay=True, is_open=False. |
 | phantom | ~5% | Payment made, no declaration ever; often a new company linked to others |
 | undervalued | ~4% | Declared value far below amount paid |
 | wrong_goods | ~3% | Declared HS code differs from what was paid for |
@@ -61,7 +61,7 @@ Shipment simulation bounds: draw a USD 5,000-500,000 target budget, then derive 
 | `reference_prices.csv` | hs_code, median_usd_per_kg, low_usd_per_kg, high_usd_per_kg, usual_origin_countries |
 | `labels.csv` | payment_id, fraud_type (none / phantom / undervalued / wrong_goods / overpriced), is_legitimate_delay, is_open |
 
-`labels.csv` is for evaluation only. **No module except `evaluate.py` may read it.**
+`labels.csv` is for training and evaluation only. **Only `evaluate.py` and `rank.py` may read it, and `rank.py` may use the labels of training companies only.**
 
 ### Intermediate files (`outputs/`)
 
@@ -84,6 +84,7 @@ The repo starts with this file, `README.md`, `requirements.txt`, `.gitignore`, `
 tradeguard/
   CLAUDE.md              # this file
   docs/DESIGN.md         # full design
+  docs/CONCEPT_PAPER.md  # concept paper; each role writes its own section
   README.md              # setup, run commands, who owns which file
   requirements.txt
   .gitignore             # ignores data/*.csv, outputs/*.csv, __pycache__/, .venv/
@@ -157,18 +158,21 @@ Reads: companies, payments, flags. Writes: `outputs/company_links.csv`.
 Done when: the planted shell-company groups come out as clusters.
 
 ### `src/rank.py` (Role 3)
-Reads: payments, flags, company_links. Writes: `outputs/scores.csv`.
-- [ ] Features: days since payment vs expected transit, value ratio, price ratio, company age at payment, cluster size, flagged neighbours
-- [ ] Train a scikit-learn model on training companies only (split by TIN, 70/30)
-- [ ] risk_score 0 to 1 and rank for every payment
+Reads: payments, declarations, companies, reference_prices, matches, flags, company_links, labels (training companies only). Writes: `outputs/scores.csv`.
+- [x] Features: days since payment vs expected transit, value ratio, price ratio, company age at payment, cluster size, flagged neighbours
+- [x] Train a scikit-learn model on training companies only (split by TIN, 70/15/15)
+- [x] risk_score 0 to 1 and rank for every payment
 
 Done when: legitimate delays score clearly lower than phantom imports.
 
 ### `src/evaluate.py` (Role 3)
-Reads: payments, matches, scores, labels (the only file allowed to read labels). Writes: `outputs/results.csv`.
-- [ ] Test companies only; exclude open-window payments
-- [ ] Our model vs baseline_180_days vs baseline_no_match
-- [ ] Precision, recall, false-positive rate; recall at a fixed false-positive rate; results per fraud type
+Reads: payments, matches, flags, scores, labels (all companies). Writes: `outputs/results.csv` and `outputs/results_by_type.csv` (case, payments, then the share flagged by each method, including `flags_only`: alerting on every flag without the model).
+With `--repeats 20` (full data only, for the paper) it also reads the other inputs of `rank.py`, retrains on 20 random splits and writes `outputs/results_repeated.csv`: mean, min and max of each measure, split by company and by company cluster.
+- [x] Choose the cutoff on validation companies, flagging at most 1% of their honest payments (`MAX_FALSE_POSITIVE_RATE`, a team choice); report test companies only; exclude open-window payments
+- [x] Our model vs baseline_180_days vs baseline_no_match
+- [x] Precision, recall, false-positive rate; recall at a fixed false-positive rate; results per fraud type
+- [x] Honest waiting payments reported apart from completed delays; `flags_only` shown to measure what the model adds
+- [x] Repeated splits, also with linked shell companies kept together
 - [ ] Results table ready for paper section 6
 
 ### `src/explain.py` (Role 5)
@@ -196,7 +200,7 @@ Done when: `python src/run_pipeline.py --input samples` finishes without errors.
 1. **Edit only your own module** unless the owner agrees.
 2. **Never change a column name or file name** without telling the Data role and every reader of that file; update section 3 in the same commit.
 3. **Run `python src/run_pipeline.py --input samples/` before every push.** Never push code that breaks it.
-4. **No data leakage:** only `evaluate.py` reads `labels.csv`.
+4. **No data leakage:** only `evaluate.py` and `rank.py` read `labels.csv`, and `rank.py` uses training companies only.
 5. **No new dependency** without adding it to `requirements.txt` and telling the group. Test-only tools (such as pytest) just need adding; no need to tell anyone.
 6. Keep code simple and readable; every teammate must be able to explain any file to judges.
 7. Use AI tools freely, but understand every line, and note the use for the generative AI disclosure in the paper.
@@ -233,6 +237,9 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | `match.py` arrival limit raised from 365 to 730 days, the longest period allowed by Gazette 1739/3, regulation 8(3) | Role 1 |
 | 2026-12-26 | Issue 8: added waiting advances, younger phantoms and long completed delays. Role 3 confirmation of waiting labels pending. | Role 2 |
 | 2026-12-26 | `match.py` has a second pass for missing or replaced invoices. These rows have `match_method` fuzzy and `match_score` of at most 0.80, and can be below 0.60, so do not filter matches by score | Role 1 |
+| 2026-12-26 | Split is now 70% training, 15% validation, 15% test; `rank.py` may read labels of training companies only; `rank.py` input list completed; `evaluate.py` also writes `results_by_type.csv` | Role 3 |
+| 2026-12-26 | `evaluate.py` also reads `flags.csv`; `results_by_type.csv` has a new `waiting` row and `flags_only` column; new `--repeats N` option writes `results_repeated.csv`. `results.csv` is unchanged. The limit on honest payments flagged by mistake, used to choose the cutoff, is now 1% instead of 2%. Labels for waiting payments confirmed | Role 3 |
+| 2026-12-26 | Concept paper is written in `docs/CONCEPT_PAPER.md`: each role fills in its own section; Role 1 checks duplicates and mismatches, then makes the PDF | Role 1 |
 | 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |
 | 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
 | 2026-12-26 | `no_arrival` rule changed: fixed cutoffs of 30, 90 and 365 days replace expected transit time plus an allowance. They are team choices, not legal limits, though the 365 days for machinery was chosen to equal the usual legal limit. See section 5, `flags.py` | Role 4 |
