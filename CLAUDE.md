@@ -21,7 +21,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 - **Split:** by company (each importer TIN is entirely in train or test), 70/30. Never split randomly.
 - **Size parameter:** `generate_data.py --payments N` (default 5000; sample run uses 50).
 - **Reference source:** use `--baci PATH --countries PATH --products PATH` with matching annual trade, country-code and product-code files. The current source is BACI HS22 V202601, trade year 2024. `--demo-prices` remains an explicit offline alternative with illustrative prices. See `docs/DATA.md` for commands and limitations. Keep synthetic-data disclosure in documentation; generated CSV values use neutral names and IDs. Evaluation measures performance on planted cases, not real-market accuracy.
-- **Current simulation timing:** `on_arrival` payments use the arrival date. Legitimate delays are 120 to 330 days, with split shipments adding up to 8 days (338 maximum), within the current matcher's 365-day limit. These are simulation assumptions, not legal deadlines or verified route times.
+- **Current simulation timing:** `on_arrival` payments use the arrival date. Legitimate delays are 120 to 330 days, with split shipments adding up to 8 days (338 maximum), within the matcher's 730-day limit. These are simulation assumptions, not legal deadlines or verified route times.
 
 ### Target sizes (full run)
 
@@ -44,7 +44,9 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 | overpriced | ~3% | Paid USD per kg far above the reference range |
 | open | small | Paid shortly before the snapshot; still legitimately in transit; NOT fraud |
 
-About 20% of genuine matches are **messy**: typos in supplier names, changed invoice numbers, one payment split across several declarations.
+About 20% of payments with arriving goods are **messy**: varied supplier-name edits, OCR errors, missing or replacement invoices, and unequal split consignments with delivery-note references. Invoices use short business-style formats, not long random unique codes. This is a simulation challenge, not a validated description of real data quality. Current matching limits and an exact-invoice baseline are recorded in `docs/data_sources/matching_check.txt`.
+
+Shipment simulation bounds: draw a USD 5,000-500,000 target budget, then derive quantity from the paid unit price, capped at 50,000 kg. A weight cap can make the final value smaller than the target budget. Preserve six decimal places in weights for high-value products such as diamonds. These are demo assumptions, not observed shipment distributions; planted overpriced cases remain above their reference range while staying inside the payment cap.
 
 ## 3. Schema (frozen; change only through the Data role)
 
@@ -128,7 +130,7 @@ Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
 - [x] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
 - [x] Keep candidates above a threshold; allow several declarations per payment
 - [ ] Optional: embedding similarity for goods descriptions
-- [x] Report how many messy matches are recovered on the sample (9 of 9 messy payments on the 2026-12-26 sample; recheck after issue 7 in `docs/OPEN_ISSUES.md`)
+- [x] Report how many messy matches are recovered on the sample (9 of 21 messy declarations on the harder 2026-12-26 sample; see issue 7 in `docs/OPEN_ISSUES.md`)
 
 Done when: genuine messy matches are found and phantom payments get no match.
 
@@ -224,3 +226,5 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Removed synthetic-data markers from CSV values and moved run provenance into docs/data_sources | Role 2 |
 | 2026-12-26 | User chose illustrative reference prices for the prototype; real BACI data is optional future work | Role 2 |
 | 2026-12-26 | Following the BACI trial, adopted downloaded HS22 V202601 (trade year 2024) references and official product descriptions; offline demo mode retained | Role 2 |
+| 2026-12-26 | Fixed unrealistic high-value shipment sizes; diversified messy cases; replaced invoice-derived test truth with in-memory links and reported actual matcher limits against an exact-invoice baseline | Role 2 |
+| 2026-12-26 | `match.py` arrival limit raised from 365 to 730 days, the longest period allowed by Gazette 1739/3, regulation 8(3) | Role 1 |

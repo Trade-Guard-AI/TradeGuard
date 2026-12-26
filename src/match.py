@@ -24,7 +24,8 @@ AMOUNT_WEIGHT = 0.10
 PAYMENT_REF_SCORE = 0.90
 
 THRESHOLD = 0.60
-MAX_DAYS_TO_ARRIVE = 365
+# Longest period import rules allow after an advance payment (Gazette 1739/3, regulation 8(3)).
+MAX_DAYS_TO_ARRIVE = 730
 
 OUTPUT_COLUMNS = ["payment_id", "cusdec_id", "match_score", "match_method"]
 
@@ -77,7 +78,7 @@ def score_pair(pair):
 
 
 def find_candidates(payments, declarations):
-    """Pair each payment with declarations of the same TIN that arrived 0 to 365 days later."""
+    """Pair each payment with declarations of the same TIN that arrived 0 to 730 days later."""
     pairs = payments.merge(declarations, on="importer_tin", suffixes=("_pay", "_dec"))
     paid = pd.to_datetime(pairs["payment_date"], format="%Y-%m-%d")
     arrived = pd.to_datetime(pairs["arrival_date"], format="%Y-%m-%d")

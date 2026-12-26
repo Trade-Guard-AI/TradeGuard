@@ -175,8 +175,8 @@ def test_arrival_window():
 
     assert not matched("2025-01-09")  # one day before payment
     assert matched("2025-01-10")  # same day
-    assert matched("2026-01-10")  # day 365
-    assert not matched("2026-01-11")  # day 366
+    assert matched("2027-01-10")  # day 730
+    assert not matched("2027-01-11")  # day 731
 
 
 def test_declaration_goes_to_highest_scoring_payment():
