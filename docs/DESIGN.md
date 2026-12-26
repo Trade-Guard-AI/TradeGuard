@@ -33,7 +33,7 @@ Customs itself said the phantom imports fell outside its remit because it only a
 | Shows | Money that left Sri Lanka | Goods that arrived |
 | Key fields | Importer TIN, supplier, account, amount, date, invoice, goods description | Importer TIN, supplier, HS code, goods, quantity, declared value, invoice, origin, arrival date |
 
-Reference: CEPII BACI trade data for normal USD per kg and usual origin countries per HS code.
+Reference: CEPII BACI HS22 V202601, trade year 2024, supplies USD-per-kg reference ranges, origin countries and official product descriptions. Companies, payments and declarations remain synthetic. Prototype evaluation measures recovery of planted cases, not real-market accuracy. Explicit offline demo mode uses illustrative prices instead.
 
 ## 5. Features
 

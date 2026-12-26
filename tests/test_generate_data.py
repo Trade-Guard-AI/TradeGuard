@@ -1,0 +1,134 @@
+"""Data integrity checks for the synthetic generator, using in-memory labels."""
+
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+import generate_data as generator
+import match
+
+
+def generate(count=50):
+    references, descriptions = generator.demo_reference_prices()
+    return generator.generate_tables(count, 42, references, descriptions)
+
+
+@pytest.mark.parametrize("count", [1, 7, 50, 5000])
+def test_counts_schemas_and_reproducibility(count):
+    tables, cases = generate(count)
+    repeated, _ = generate(count)
+    assert len(tables["payments"]) == count
+    assert sum(cases.values()) == count
+    if count >= 7:
+        assert set(cases) == set(generator.CASE_SHARES)
+    for name, table in tables.items():
+        assert table.columns.tolist() == generator.SCHEMAS[name]
+        pd.testing.assert_frame_equal(table, repeated[name])
+    if count == 5000:
+        assert len(tables["companies"]) == 500
+        assert tables["companies"].previous_names.ne("").sum() == 40
+        assert tables["companies"].loc[:39, "address"].nunique() == 8
+
+
+def test_payment_links_dates_and_fraud_signals():
+    tables, _ = generate(5000)
+    payments, declarations = tables["payments"], tables["declarations"]
+    labels = tables["labels"].set_index("payment_id")
+    assert payments.payment_id.is_unique
+    assert declarations.cusdec_id.is_unique
+    assert set(payments.importer_tin) <= set(tables["companies"].tin)
+    assert payments.payment_date.between("2024-01-01", "2026-12-01").all()
+    assert declarations.arrival_date.le("2026-12-01").all()
+    companies = tables["companies"].set_index("tin")
+    assert (payments.payment_date >= payments.importer_tin.map(companies.registration_date)).all()
+    # Generator invariants use exact synthetic invoices, independent of matching heuristics.
+    original_invoice = declarations.invoice_no.str.removesuffix("-R")
+    linked = declarations.assign(original_invoice=original_invoice).merge(
+        payments, left_on="original_invoice", right_on="invoice_no", suffixes=("_dec", "_pay"))
+    assert len(linked) == len(declarations)
+    delay = (pd.to_datetime(linked.arrival_date) - pd.to_datetime(linked.payment_date)).dt.days
+    assert delay.between(0, 365).all()
+    arrived_ids = set(linked.payment_id)
+    absent_ids = set(labels.index[(labels.fraud_type == "phantom") | labels.is_open])
+    assert arrived_ids.isdisjoint(absent_ids)
+    assert arrived_ids | absent_ids == set(payments.payment_id)
+    totals = linked.groupby("payment_id").agg(value=("declared_value_usd", "sum"),
+                                              quantity=("quantity_kg", "sum"))
+    payments = payments.set_index("payment_id")
+    for payment_id, totals_row in totals.iterrows():
+        fraud = labels.loc[payment_id, "fraud_type"]
+        paid = payments.loc[payment_id, "amount_usd"]
+        if fraud == "undervalued":
+            assert totals_row.value < paid * .46
+        else:
+            assert totals_row.value == pytest.approx(paid, abs=.01)
+        if fraud == "overpriced":
+            code = payments.loc[payment_id, "hs_code"]
+            high = tables["reference_prices"].set_index("hs_code").loc[code, "high_usd_per_kg"]
+            assert paid / totals_row.quantity > high * 2.9
+    wrong = linked.loc[linked.payment_id.map(labels.fraud_type) == "wrong_goods"]
+    assert wrong.hs_code_dec.ne(wrong.hs_code_pay).all()
+
+
+def test_baci_units_filter_and_origin_mapping(tmp_path):
+    # Artificial BACI-shaped fixture, not an actual BACI download.
+    rows = []
+    for code in range(100000, 100032):
+        for exporter, value in [(156, 20), (356, 40), (392, 60)]:
+            rows.append([2023, exporter, 144, str(code), value, 10])
+    rows.append([2023, 156, 356, "999999", 100, 1])  # Not a Sri Lankan import.
+    rows.append([2023, 156, 144, "999998", 100, 0])  # No usable quantity.
+    baci_path, country_path = tmp_path / "baci.csv", tmp_path / "countries.csv"
+    pd.DataFrame(rows, columns=["t", "i", "j", "k", "v", "q"]).to_csv(baci_path, index=False)
+    pd.DataFrame({"country_code": [156, 356, 392],
+                  "country_name": ["China", "India", "Japan"]}).to_csv(country_path, index=False)
+    product_path = tmp_path / "products.csv"
+    pd.DataFrame({"code": [str(code) for code in range(100000, 100032)],
+                  "description": [f"Product description {code}" for code in range(100000, 100032)]}).to_csv(product_path, index=False)
+    prices, descriptions = generator.baci_reference_prices(baci_path, country_path, product_path)
+    assert len(prices) == 32
+    assert prices.median_usd_per_kg.eq(4).all()  # 40,000 USD / 10,000 kg.
+    assert prices.usual_origin_countries.eq("Japan;India;China").all()
+    assert descriptions["100000"] == "Product description 100000"
+
+
+def test_baci_rejects_mixed_years(tmp_path):
+    baci_path, country_path = tmp_path / "baci.csv", tmp_path / "countries.csv"
+    pd.DataFrame([[2022, 156, 144, "100630", 1, 1], [2023, 156, 144, "100630", 1, 1]],
+                 columns=["t", "i", "j", "k", "v", "q"]).to_csv(baci_path, index=False)
+    pd.DataFrame({"country_code": [156], "country_name": ["China"]}).to_csv(country_path, index=False)
+    with pytest.raises(ValueError, match="one annual"):
+        generator.baci_reference_prices(baci_path, country_path)
+
+
+def test_sample_matcher_recovers_actual_shipments_only():
+    tables, _ = generate()
+    payments, declarations = tables["payments"], tables["declarations"]
+    matches = match.find_matches(payments, declarations)
+    invoice_to_payment = payments.set_index("invoice_no").payment_id
+    actual_payments = declarations.invoice_no.str.removesuffix("-R").map(invoice_to_payment)
+    expected = set(zip(actual_payments, declarations.cusdec_id))
+    assert set(zip(matches.payment_id, matches.cusdec_id)) == expected
+
+
+def test_product_descriptions_keep_leading_zeros_and_official_text(tmp_path):
+    product_path = tmp_path / "products.csv"
+    pd.DataFrame({"code": ["040221", "100630"],
+                  "description": ["Milk: in powder, without added sugar", "Rice: semi-milled or wholly milled"]}).to_csv(product_path, index=False)
+    descriptions = generator.load_product_descriptions(product_path, ["040221"])
+    assert descriptions == {"040221": "Milk: in powder, without added sugar"}
+
+
+@pytest.mark.parametrize("codes,names,message", [
+    (["040221"], [""], "Missing product descriptions"),
+    (["100630"], ["Rice"], "Missing product descriptions"),
+    (["040221", "040221"], ["Milk", "Other milk"], "duplicate HS codes"),
+])
+def test_product_descriptions_reject_incomplete_or_ambiguous_input(tmp_path, codes, names, message):
+    product_path = tmp_path / "products.csv"
+    pd.DataFrame({"code": codes, "description": names}).to_csv(product_path, index=False)
+    with pytest.raises(ValueError, match=message):
+        generator.load_product_descriptions(product_path, ["040221"])
