@@ -227,6 +227,78 @@ def test_arrival_window():
     assert not matched("2027-01-11")  # day 731
 
 
+def rice_payment(**changes):
+    """Rice that arrived on 1 June and was paid for on 10 June."""
+    row = payment(
+        supplier_name="Punjab Rice Mills",
+        payment_date="2025-06-10",
+        payment_terms="on_arrival",
+        invoice_no="PRM-118",
+        goods_description="Rice",
+        hs_code="100630",
+    )
+    return {**row, **changes}
+
+
+def rice_declaration(**changes):
+    row = declaration(
+        supplier_name="Punjab Rice Mills",
+        invoice_no="PRM-118",
+        goods_description="Rice",
+        hs_code="100630",
+        arrival_date="2025-06-01",
+    )
+    return {**row, **changes}
+
+
+def test_on_arrival_payment_matches_goods_that_came_first():
+    result = run([rice_payment()], [rice_declaration()])
+    assert pairs(result) == {("P001", "C001")}
+
+
+def test_advance_payment_never_matches_goods_that_came_first():
+    result = run([rice_payment(payment_terms="advance")], [rice_declaration()])
+    assert result.empty
+
+
+def test_on_arrival_early_window():
+    def matched(arrival_date):
+        return not run([rice_payment()], [rice_declaration(arrival_date=arrival_date)]).empty
+
+    assert matched("2025-04-11")  # 60 days before payment
+    assert not matched("2025-04-10")  # 61 days before payment
+    assert matched("2025-07-01")  # goods after payment still match
+
+
+def test_early_goods_need_the_same_supplier_or_invoice():
+    # Same goods and amount, but only a loosely similar supplier and invoice.
+    # This pair scores above THRESHOLD, so only the extra check stops it.
+    old_shipment = rice_declaration(supplier_name="Punjab Grain Traders", invoice_no="PRM-951")
+    assert match.supplier_similarity("Punjab Rice Mills", "Punjab Grain Traders") < 0.75
+    assert run([rice_payment()], [old_shipment]).empty
+    assert not run([rice_payment()], [{**old_shipment, "arrival_date": "2025-06-20"}]).empty
+
+    assert not run([rice_payment()], [{**old_shipment, "supplier_name": "Punjab Rice Mill"}]).empty
+    assert not run([rice_payment()], [{**old_shipment, "invoice_no": "PRM-118"}]).empty
+
+
+def test_early_goods_go_to_the_payment_with_their_invoice():
+    # A second payment must not borrow a shipment that belongs to another payment.
+    result = run(
+        [rice_payment(), rice_payment(payment_id="P002", invoice_no="PRM-204")],
+        [rice_declaration()],
+    )
+    assert pairs(result) == {("P001", "C001")}
+
+
+def test_equal_scores_go_to_the_payment_closest_in_time():
+    result = run(
+        [rice_payment(payment_date="2025-07-20"), rice_payment(payment_id="P002", payment_date="2025-05-30")],
+        [rice_declaration()],
+    )
+    assert pairs(result) == {("P002", "C001")}
+
+
 def test_declaration_goes_to_highest_scoring_payment():
     result = run(
         [payment(), payment(payment_id="P002", invoice_no="INV-2025-0418")],

@@ -37,6 +37,9 @@ MAX_SCORE_WITHOUT_INVOICE = 0.80  # less evidence, so never as sure as pass one
 
 # Longest period import rules allow after an advance payment (Gazette 1739/3, regulation 8(3)).
 MAX_DAYS_TO_ARRIVE = 730
+# on_arrival payments often follow the goods, so their goods may arrive up to this many
+# days before the payment. This is a team assumption, not a legal limit.
+MAX_DAYS_PAID_AFTER_ARRIVAL = 60
 
 OUTPUT_COLUMNS = ["payment_id", "cusdec_id", "match_score", "match_method"]
 
@@ -107,22 +110,42 @@ def score_without_invoice(pair):
     return round(MAX_SCORE_WITHOUT_INVOICE * share_of_points, 4)
 
 
+def strong_enough_for_early_goods(pair):
+    """Goods that came before the payment need a clear link, not just similar goods or amount."""
+    return (
+        same_code(pair.payment_ref, pair.payment_id)
+        or same_code(pair.invoice_no_pay, pair.invoice_no_dec)
+        or supplier_similarity(pair.supplier_name_pay, pair.supplier_name_dec)
+        >= MIN_SUPPLIER_SIMILARITY
+    )
+
+
 def find_candidates(payments, declarations):
-    """Pair each payment with declarations of the same TIN that arrived 0 to 730 days later."""
+    """Pair each payment with declarations of the same TIN that arrived at a possible time.
+
+    Goods may arrive 0 to 730 days after any payment. For on_arrival payments they may
+    also arrive up to 60 days before it, if the supplier, invoice or payment_ref agrees.
+    """
     pairs = payments.merge(declarations, on="importer_tin", suffixes=("_pay", "_dec"))
     paid = pd.to_datetime(pairs["payment_date"], format="%Y-%m-%d")
     arrived = pd.to_datetime(pairs["arrival_date"], format="%Y-%m-%d")
     pairs["days_to_arrive"] = (arrived - paid).dt.days
-    return pairs[pairs["days_to_arrive"].between(0, MAX_DAYS_TO_ARRIVE)].copy()
+    after_payment = pairs["days_to_arrive"].between(0, MAX_DAYS_TO_ARRIVE)
+    before_payment = (pairs["payment_terms"] == "on_arrival") & pairs["days_to_arrive"].between(
+        -MAX_DAYS_PAID_AFTER_ARRIVAL, -1
+    )
+    early = pairs[before_payment]
+    early = early.loc[[strong_enough_for_early_goods(row) for row in early.itertuples()]]
+    return pd.concat([pairs[after_payment], early])
 
 
 def best_payment_per_declaration(pairs):
     """Give each declaration to its best payment. A payment may keep several.
 
-    Ties: prefer a quoted payment_id, then the shortest wait.
+    Ties: prefer a quoted payment_id, then the payment closest in time to the arrival.
     """
-    pairs = pairs.sort_values(
-        ["match_score", "ref_match", "days_to_arrive", "payment_id"],
+    pairs = pairs.assign(days_apart=pairs["days_to_arrive"].abs()).sort_values(
+        ["match_score", "ref_match", "days_apart", "payment_id"],
         ascending=[False, False, True, True],
     )
     return pairs.drop_duplicates("cusdec_id")
