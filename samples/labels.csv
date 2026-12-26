@@ -7,7 +7,7 @@ PAY0000005,none,False,False
 PAY0000006,undervalued,False,False
 PAY0000007,none,False,False
 PAY0000008,none,False,False
-PAY0000009,none,False,False
+PAY0000009,none,True,False
 PAY0000010,none,False,False
 PAY0000011,none,False,False
 PAY0000012,none,False,False
@@ -44,7 +44,7 @@ PAY0000042,none,False,False
 PAY0000043,none,False,False
 PAY0000044,none,False,False
 PAY0000045,none,False,False
-PAY0000046,none,False,False
+PAY0000046,none,True,False
 PAY0000047,none,False,False
 PAY0000048,none,False,False
 PAY0000049,none,False,False

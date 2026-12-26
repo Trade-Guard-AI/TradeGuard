@@ -23,7 +23,7 @@ def test_counts_schemas_and_reproducibility(count):
     assert len(tables["payments"]) == count
     assert sum(cases.values()) == count
     if count >= 7:
-        assert set(cases) == set(generator.CASE_SHARES)
+        assert set(generator.CASE_SHARES) <= set(cases)
     for name, table in tables.items():
         assert table.columns.tolist() == generator.SCHEMAS[name]
         pd.testing.assert_frame_equal(table, repeated[name])
@@ -51,10 +51,18 @@ def test_payment_links_dates_and_fraud_signals():
         payments, on="payment_id", suffixes=("_dec", "_pay"), validate="many_to_one")
     assert len(linked) == len(declarations)
     delay = (pd.to_datetime(linked.arrival_date) - pd.to_datetime(linked.payment_date)).dt.days
-    assert delay.between(0, 365).all()
+    assert delay.between(0, 730).all()
+    assert delay.gt(365).any()
     assert linked.importer_tin_dec.eq(linked.importer_tin_pay).all()
     arrived_ids = set(linked.payment_id)
-    absent_ids = set(labels.index[(labels.fraud_type == "phantom") | labels.is_open])
+    days = (pd.Timestamp(generator.SNAPSHOT) - pd.to_datetime(payments.set_index("payment_id").payment_date)).dt.days
+    waiting = labels.loc[labels.is_legitimate_delay & ~labels.index.isin(arrived_ids)]
+    assert len(waiting) == 100 and waiting.fraud_type.eq("none").all() and not waiting.is_open.any()
+    older = waiting.index[days.loc[waiting.index] > 180]
+    assert 0 < len(older) < len(waiting)
+    assert payments.set_index("payment_id").loc[older, "hs_code"].str.startswith("842").mean() >= .8
+    assert days[labels.fraud_type == "phantom"].between(60, 180).sum() == 80
+    absent_ids = set(labels.index[(labels.fraud_type == "phantom") | labels.is_open]) | set(waiting.index)
     assert arrived_ids.isdisjoint(absent_ids)
     assert arrived_ids | absent_ids == set(payments.payment_id)
     totals = linked.groupby("payment_id").agg(value=("declared_value_usd", "sum"),

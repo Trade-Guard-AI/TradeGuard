@@ -71,8 +71,7 @@ the official names.
 ## Timing and integration
 
 - Snapshot: 2026-12-01. Arrived declarations never lie beyond this date.
-- Transit times are simulation assumptions. Delays are 120-338 days including
-  split shipments, within the existing matcher's 365-day limit.
+- Transit times are simulation assumptions. The matcher accepts arrivals up to 730 days after payment.
 - `on_arrival` payments are dated on arrival. Open payments are advance payments
   made in the last five days, with no declaration yet; they are not fraud.
 - Full-size runs produce 500 firms, including 40 shells in eight linked groups.
@@ -114,35 +113,18 @@ exported to the model's input CSVs. `labels.csv` remains evaluation-only.
 
 Real-world detection validation still needs authorized bank/customs records.
 
-## Verification of the current BACI datasets
+## Issue 8 timing and evaluation
 
-- Sample: 50 payments, 58 declarations, 20 companies, 40 reference products and
-  50 evaluation labels. All seven case types appear.
-- Full run: 5,000 payments, 5,956 declarations, 500 companies, 40 reference
-  products and 5,000 evaluation labels.
-- Official product descriptions verified for every payment and declaration in
-  both datasets, with no generic HS placeholders.
-- Earlier perfect-recovery results applied to the easier dataset and are
-  superseded by the revised diagnostic below. This diagnostic uses recorded
-  in-memory truth and does not read `labels.csv`.
-- Generator/matcher regression suite: 30 tests pass. Full pipeline verification
-  remains pending because `src/run_pipeline.py` is not present.
+The seed-42 full dataset contains 100 honest outstanding advances. Half are aged
+60–180 days and half 181–364 days. At least 80% of the older half are lifting
+or heavy machinery. Their goods have not arrived by the snapshot. Of the
+250 phantoms, 80 are aged 60–180 days. Of the 300 completed honest delays,
+30 have transit times of 366–730 days including any split consignments.
 
-| Data | Method | Correct links / expected | Recovery | Incorrect assignments |
-| --- | --- | --- | --- | --- |
-| Sample | Exact TIN + normalized invoice | 38 / 58 | 65.5% | 0 |
-| Sample | Current matcher | 46 / 58 | 79.3% | 0 |
-| Full | Exact TIN + normalized invoice | 3,949 / 5,956 | 66.3% | 2 |
-| Full | Current matcher | 5,036 / 5,956 | 84.6% | 1 |
+Proposed encoding pending Role 3 confirmation: older outstanding advances have
+fraud_type=none, is_legitimate_delay=True and is_open=False. The 50 recent open
+payments keep is_open=True. This keeps honest older waits in the false-positive
+denominator. A baseline using known arrivals and age strictly above 180 days
+therefore flags 170 of 250 phantoms and 50 honest waits in the full dataset.
 
-Both methods use the same TIN/date candidate filters. Correctness requires the
-right payment/declaration pair, not merely any match. Current matcher recovery
-on messy declarations alone is 9/21 (42.9%) in the sample and 1,276/2,196 (58.1%)
-in full data; clean declarations are all correctly matched. Full details are in
-`docs/data_sources/matching_check.txt`. These are seed-42 simulation diagnostics,
-not real-world performance claims or fraud classification results. The generator
-was not adjusted to force a perfect matcher result; Role 1's module is unchanged.
-
-Maximum observed payments: USD 437,649.83 sample and USD 499,766.14 full.
-Maximum diamond shipment weights (summing consignments per payment): 0.260528 kg
-sample and 0.366514 kg full.
+See docs/data_sources/matching_check.txt for seed-42 matching diagnostics.

@@ -1,21 +1,21 @@
 tin,company_name,registration_date,address,directors,bank_account,previous_names
-000000001,Importer 0001 Ltd,2023-12-10,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000002,Importer 0002 Ltd,2024-09-17,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000003,Importer 0003 Ltd,2024-08-20,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000004,Importer 0004 Ltd,2025-01-26,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000005,Importer 0005 Ltd,2024-10-07,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
-000000006,Importer 0006 Ltd,2019-09-19,"105, Trade Road, Kandy",Director 0006,LK-000000000006,
-000000007,Importer 0007 Ltd,2015-12-15,"106, Trade Road, Kandy",Director 0007,LK-000000000007,
-000000008,Importer 0008 Ltd,2016-01-25,"107, Trade Road, Kandy",Director 0008,LK-000000000008,
-000000009,Importer 0009 Ltd,2018-12-12,"108, Trade Road, Kandy",Director 0009,LK-000000000009,
-000000010,Importer 0010 Ltd,2016-07-12,"109, Trade Road, Kandy",Director 0010,LK-000000000010,
-000000011,Importer 0011 Ltd,2020-11-05,"110, Trade Road, Kandy",Director 0011,LK-000000000011,
-000000012,Importer 0012 Ltd,2022-03-23,"111, Trade Road, Kandy",Director 0012,LK-000000000012,
-000000013,Importer 0013 Ltd,2022-06-28,"112, Trade Road, Kandy",Director 0013,LK-000000000013,
-000000014,Importer 0014 Ltd,2020-06-12,"113, Trade Road, Kandy",Director 0014,LK-000000000014,
-000000015,Importer 0015 Ltd,2019-10-04,"114, Trade Road, Kandy",Director 0015,LK-000000000015,
-000000016,Importer 0016 Ltd,2022-02-09,"115, Trade Road, Kandy",Director 0016,LK-000000000016,
-000000017,Importer 0017 Ltd,2020-05-23,"116, Trade Road, Kandy",Director 0017,LK-000000000017,
-000000018,Importer 0018 Ltd,2021-11-14,"117, Trade Road, Kandy",Director 0018,LK-000000000018,
-000000019,Importer 0019 Ltd,2018-09-28,"118, Trade Road, Kandy",Director 0019,LK-000000000019,
-000000020,Importer 0020 Ltd,2019-11-20,"119, Trade Road, Kandy",Director 0020,LK-000000000020,
+000000001,Importer 0001 Ltd,2023-11-09,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000002,Importer 0002 Ltd,2024-11-16,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000003,Importer 0003 Ltd,2025-06-19,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000004,Importer 0004 Ltd,2024-02-10,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000005,Importer 0005 Ltd,2024-06-30,"Unit 1, Trade Centre, Colombo",Director 0001,LK-000000000001,Former Imports 0001 Ltd
+000000006,Importer 0006 Ltd,2016-07-12,"105, Trade Road, Kandy",Director 0006,LK-000000000006,
+000000007,Importer 0007 Ltd,2020-11-05,"106, Trade Road, Kandy",Director 0007,LK-000000000007,
+000000008,Importer 0008 Ltd,2022-03-23,"107, Trade Road, Kandy",Director 0008,LK-000000000008,
+000000009,Importer 0009 Ltd,2022-06-28,"108, Trade Road, Kandy",Director 0009,LK-000000000009,
+000000010,Importer 0010 Ltd,2020-06-12,"109, Trade Road, Kandy",Director 0010,LK-000000000010,
+000000011,Importer 0011 Ltd,2019-10-04,"110, Trade Road, Kandy",Director 0011,LK-000000000011,
+000000012,Importer 0012 Ltd,2022-02-09,"111, Trade Road, Kandy",Director 0012,LK-000000000012,
+000000013,Importer 0013 Ltd,2020-05-23,"112, Trade Road, Kandy",Director 0013,LK-000000000013,
+000000014,Importer 0014 Ltd,2021-11-14,"113, Trade Road, Kandy",Director 0014,LK-000000000014,
+000000015,Importer 0015 Ltd,2018-09-28,"114, Trade Road, Kandy",Director 0015,LK-000000000015,
+000000016,Importer 0016 Ltd,2019-11-20,"115, Trade Road, Kandy",Director 0016,LK-000000000016,
+000000017,Importer 0017 Ltd,2017-12-01,"116, Trade Road, Kandy",Director 0017,LK-000000000017,
+000000018,Importer 0018 Ltd,2015-11-16,"117, Trade Road, Kandy",Director 0018,LK-000000000018,
+000000019,Importer 0019 Ltd,2018-11-29,"118, Trade Road, Kandy",Director 0019,LK-000000000019,
+000000020,Importer 0020 Ltd,2021-03-06,"119, Trade Road, Kandy",Director 0020,LK-000000000020,

@@ -21,7 +21,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 - **Split:** by company (each importer TIN is entirely in train or test), 70/30. Never split randomly.
 - **Size parameter:** `generate_data.py --payments N` (default 5000; sample run uses 50).
 - **Reference source:** use `--baci PATH --countries PATH --products PATH` with matching annual trade, country-code and product-code files. The current source is BACI HS22 V202601, trade year 2024. `--demo-prices` remains an explicit offline alternative with illustrative prices. See `docs/DATA.md` for commands and limitations. Keep synthetic-data disclosure in documentation; generated CSV values use neutral names and IDs. Evaluation measures performance on planted cases, not real-market accuracy.
-- **Current simulation timing:** `on_arrival` payments use the arrival date. Legitimate delays are 120 to 330 days, with split shipments adding up to 8 days (338 maximum), within the matcher's 730-day limit. These are simulation assumptions, not legal deadlines or verified route times.
+- **Current simulation timing:** `on_arrival` payments use the arrival date. Most completed delays are 120–338 days. A smaller group arrives after 366–730 days, within the matcher's 730-day limit. These are simulation assumptions, not legal deadlines or verified route times.
 
 ### Target sizes (full run)
 
@@ -36,8 +36,9 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 
 | Case | Share | Rule |
 | --- | --- | --- |
-| normal | ~78% | Goods arrive within expected transit time; value and goods match |
+| normal | ~76% | Goods arrive within expected transit time; value and goods match |
 | legitimate_delay | ~6% | Goods arrive late but genuinely (long route, partial shipments) |
+| waiting | ~2% | Honest outstanding advances aged 60–180 or 181–364 days. Most in the older group are machinery. Proposed evaluation labels pending Role 3: fraud_type=none, is_legitimate_delay=True, is_open=False. |
 | phantom | ~5% | Payment made, no declaration ever; often a new company linked to others |
 | undervalued | ~4% | Declared value far below amount paid |
 | wrong_goods | ~3% | Declared HS code or description differs from what was paid for |
@@ -228,3 +229,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Following the BACI trial, adopted downloaded HS22 V202601 (trade year 2024) references and official product descriptions; offline demo mode retained | Role 2 |
 | 2026-12-26 | Fixed unrealistic high-value shipment sizes; diversified messy cases; replaced invoice-derived test truth with in-memory links and reported actual matcher limits against an exact-invoice baseline | Role 2 |
 | 2026-12-26 | `match.py` arrival limit raised from 365 to 730 days, the longest period allowed by Gazette 1739/3, regulation 8(3) | Role 1 |
+| 2026-12-26 | Issue 8: added waiting advances, younger phantoms and long completed delays. Role 3 confirmation of waiting labels pending. | Role 2 |

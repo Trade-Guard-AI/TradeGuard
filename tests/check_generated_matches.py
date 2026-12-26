@@ -50,6 +50,16 @@ for folder, count in [('samples', 50), ('data', 5000)]:
               for group in ['clean', 'messy']}
     groups['all'] = expected
     lines.append(f'{folder}: {len(payments)} payments; {len(declarations)} declarations')
+    ages = (pd.Timestamp(generator.SNAPSHOT) - pd.to_datetime(payments.payment_date)).dt.days
+    labels = tables['labels'].set_index('payment_id').loc[payments.payment_id]
+    honest = set(labels.index[labels.fraud_type.eq('none') & ~labels.is_open])
+    phantom = set(labels.index[labels.fraud_type.eq('phantom')])
+    old = set(payments.loc[ages > 180, 'payment_id'])
+    for name, arrived in [('known arrivals', {p for p, _ in expected}),
+                          ('matcher output', set(found.payment_id))]:
+        flagged = old - arrived
+        lines.append(f'180-day rule ({name}): {len(flagged & phantom)}/{len(phantom)} phantoms; '
+                     f'{len(flagged & honest)} honest alerts (open window excluded)')
     lines.append(f'Maximum payment USD {payments.amount_usd.max():,.2f}; maximum declaration weight kg {declarations.quantity_kg.max():,.6f}')
     diamond_ids = payments.loc[payments.hs_code == '710239', 'payment_id']
     diamond_weights = declarations.merge(pd.DataFrame(truth), on='cusdec_id').groupby('payment_id').quantity_kg.sum()

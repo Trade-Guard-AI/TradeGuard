@@ -68,6 +68,7 @@ def demo_reference_prices():
         ("740311", "Copper cathodes", 9.0), ("760110", "Unwrought aluminium", 2.5),
         ("841810", "Refrigerator freezers", 6.0), ("850440", "Static converters", 15.0),
         ("851713", "Smartphones", 250.0), ("940360", "Wooden furniture", 4.5),
+        ("842611", "Overhead travelling cranes", 8.0),
     ]
     references = []
     descriptions = {}
@@ -247,11 +248,28 @@ def generate_tables(count, seed, references, descriptions, *, truth=None):
     """
     rng = random.Random(seed)
     cases = allocate_cases(count, rng)
+    # Reserve two percent of normal payments for honest outstanding orders.
+    # Keep both age bands visible in the 50-payment demo.
+    normal = [i for i, case in enumerate(cases) if case == "normal"]
+    waiting_count = min(max(0, len(normal) - 1), max(2 if count >= 50 else 0, round(count * .02)))
+    waiting = rng.sample(normal, waiting_count)
+    for i in waiting:
+        cases[i] = "waiting"
+    older_waits = set(waiting[::2])
+    machinery_waits = set(waiting[::2]) - set(waiting[8::10])
+    def subset(case, share):
+        indices = [i for i, value in enumerate(cases) if value == case]
+        return set(rng.sample(indices, max(1, round(len(indices) * share)))) if indices else set()
+    recent_phantoms = subset("phantom", .32)
+    long_delays = subset("legitimate_delay", .10)
     company_count = min(count, max(20, round(count / 10)))
     companies, shell_count = make_companies(company_count, rng)
     products = references.to_dict("records")
+    machinery = [p for p in products if p["hs_code"].startswith(("8425", "8426", "8427", "8428", "8429", "8430"))]
+    if machinery_waits and not machinery:
+        raise ValueError("Reference selection needs lifting or heavy machinery for older waiting payments")
     # Messiness is independent of fraud, and no label is embedded in any ID.
-    arrived_indices = [i for i, case in enumerate(cases) if case not in {"phantom", "open"}]
+    arrived_indices = [i for i, case in enumerate(cases) if case not in {"phantom", "open", "waiting"}]
     messy_indices = rng.sample(arrived_indices, round(len(arrived_indices) * .20))
     messy_modes = {index: MESSY_MODES[i % len(MESSY_MODES)]
                    for i, index in enumerate(messy_indices)}
@@ -263,17 +281,23 @@ def generate_tables(count, seed, references, descriptions, *, truth=None):
             company = companies[rng.randrange(shell_count)]
         else:
             company = rng.choice(companies)
-        product = rng.choice(products)
+        product = rng.choice(machinery if index in machinery_waits else products)
         origin = rng.choice(product["usual_origin_countries"].split(";"))
         transit = TRANSIT_DAYS.get(origin, 45)
         duration = rng.randint(120, 330) if case == "legitimate_delay" else rng.randint(transit, transit + 14)
+        if index in long_delays:
+            duration = rng.randint(366, 722)  # Split shipments can add eight days.
         if case == "open":
             paid = SNAPSHOT - timedelta(days=rng.randint(0, 5))
         elif case == "phantom":
-            paid = random_date(rng, START, SNAPSHOT - timedelta(days=400))
+            paid = (SNAPSHOT - timedelta(days=rng.randint(60, 180)) if index in recent_phantoms
+                    else random_date(rng, START, SNAPSHOT - timedelta(days=400)))
+        elif case == "waiting":
+            age = rng.randint(181, 364) if index in older_waits else rng.randint(60, 180)
+            paid = SNAPSHOT - timedelta(days=age)
         else:
             paid = random_date(rng, START, SNAPSHOT - timedelta(days=duration + 14))
-        terms = "advance" if case in {"phantom", "open", "legitimate_delay"} else rng.choice(["advance", "on_arrival"])
+        terms = "advance" if case in {"phantom", "open", "waiting", "legitimate_delay"} else rng.choice(["advance", "on_arrival"])
         arrival = paid + timedelta(days=duration)
         if terms == "on_arrival":
             paid = arrival  # Existing matcher requires payment <= arrival.
@@ -298,9 +322,9 @@ def generate_tables(count, seed, references, descriptions, *, truth=None):
         ])))
         labels.append(dict(zip(SCHEMAS["labels"], [
             payment_id, case if case in FRAUD_TYPES else "none",
-            case == "legitimate_delay", case == "open",
+            case in {"legitimate_delay", "waiting"}, case == "open",
         ])))
-        if case in {"phantom", "open"}:
+        if case in {"phantom", "open", "waiting"}:
             continue
         mode = messy_modes.get(index)
         # About 1.2 declarations per payment overall. Five-part shipments are
@@ -392,7 +416,7 @@ def main():
     (metadata_folder / f"{folder.resolve().name}.txt").write_text(
         f"All companies, payments and declarations are synthetic.\n{source_note}\n"
         f"Seed: {args.seed}; snapshot: {SNAPSHOT}; payments: {args.payments}.\n"
-        "Transit times are simulation assumptions. Legitimate delays: 120-338 days.\n"
+        "Simulated timing includes outstanding honest orders and some arrivals 366-730 days after payment.\n"
         "Shipment assumptions: USD 5,000-500,000 target budgets, at most 50,000 kg, six-decimal weights.\n"
         "Messiness includes OCR, missing/reissued invoices, name edits and unequal split consignments.\n"
         "No train/test assignment is generated; evaluation must split by company TIN.\n",
