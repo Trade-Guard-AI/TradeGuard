@@ -3,6 +3,11 @@
 Reads payments.csv, declarations.csv and companies.csv; writes matches.csv.
 A payment with no row in matches.csv has no sign of its goods arriving.
 
+Matching runs in two passes:
+1. Score every pair on invoice, supplier, HS code and amount; keep strong scores.
+2. For declarations still left over, assume the invoice number is missing or was
+   replaced, ignore it, and rely on supplier plus goods or amount.
+
 Run from the repo root:  python src/match.py --input samples
 """
 
@@ -24,6 +29,12 @@ AMOUNT_WEIGHT = 0.10
 PAYMENT_REF_SCORE = 0.90
 
 THRESHOLD = 0.60
+
+# Second pass, for declarations with a missing or replaced invoice number.
+MIN_SUPPLIER_SIMILARITY = 0.75  # the supplier must clearly be the same, and ...
+MIN_AMOUNT_SIMILARITY = 0.95  # ... the HS code must agree or the amount be this close
+MAX_SCORE_WITHOUT_INVOICE = 0.80  # less evidence, so never as sure as pass one
+
 # Longest period import rules allow after an advance payment (Gazette 1739/3, regulation 8(3)).
 MAX_DAYS_TO_ARRIVE = 730
 
@@ -63,18 +74,37 @@ def amount_similarity(paid, declared):
     return min(paid, declared) / max(paid, declared)
 
 
-def score_pair(pair):
-    """Score one payment-declaration pair from 0 to 1."""
-    score = (
-        INVOICE_WEIGHT * invoice_similarity(pair.invoice_no_pay, pair.invoice_no_dec)
-        + SUPPLIER_WEIGHT * supplier_similarity(pair.supplier_name_pay, pair.supplier_name_dec)
+def score_other_clues(pair):
+    """Points from every clue except the invoice: 0 to 0.50."""
+    return (
+        SUPPLIER_WEIGHT * supplier_similarity(pair.supplier_name_pay, pair.supplier_name_dec)
         + HS_CODE_WEIGHT * same_code(pair.hs_code_pay, pair.hs_code_dec)
         + AMOUNT_WEIGHT * amount_similarity(pair.amount_usd, pair.declared_value_usd)
     )
+
+
+def score_pair(pair):
+    """First pass: score one payment-declaration pair from 0 to 1."""
+    invoice = invoice_similarity(pair.invoice_no_pay, pair.invoice_no_dec)
+    score = INVOICE_WEIGHT * invoice + score_other_clues(pair)
     if same_code(pair.payment_ref, pair.payment_id):
         # Squeeze the score into the range 0.90 to 1.00.
         score = PAYMENT_REF_SCORE + (1 - PAYMENT_REF_SCORE) * score
     return round(score, 4)
+
+
+def score_without_invoice(pair):
+    """Second pass: 0 to 0.80, or 0 when the evidence is too thin to match."""
+    supplier = supplier_similarity(pair.supplier_name_pay, pair.supplier_name_dec)
+    same_goods = same_code(pair.hs_code_pay, pair.hs_code_dec)
+    amount = amount_similarity(pair.amount_usd, pair.declared_value_usd)
+    if supplier < MIN_SUPPLIER_SIMILARITY:
+        return 0.0
+    if not same_goods and amount < MIN_AMOUNT_SIMILARITY:
+        return 0.0
+    # Stretch the 0 to 0.50 points left without an invoice to 0 to 0.80.
+    share_of_points = score_other_clues(pair) / (1 - INVOICE_WEIGHT)
+    return round(MAX_SCORE_WITHOUT_INVOICE * share_of_points, 4)
 
 
 def find_candidates(payments, declarations):
@@ -86,12 +116,22 @@ def find_candidates(payments, declarations):
     return pairs[pairs["days_to_arrive"].between(0, MAX_DAYS_TO_ARRIVE)].copy()
 
 
+def best_payment_per_declaration(pairs):
+    """Give each declaration to its best payment. A payment may keep several.
+
+    Ties: prefer a quoted payment_id, then the shortest wait.
+    """
+    pairs = pairs.sort_values(
+        ["match_score", "ref_match", "days_to_arrive", "payment_id"],
+        ascending=[False, False, True, True],
+    )
+    return pairs.drop_duplicates("cusdec_id")
+
+
 def find_matches(payments, declarations):
     """Return the matches table: one row per matched declaration."""
     pairs = find_candidates(payments, declarations)
     rows = list(pairs.itertuples())
-
-    pairs["match_score"] = [score_pair(row) for row in rows]
     pairs["ref_match"] = [same_code(row.payment_ref, row.payment_id) for row in rows]
     invoice_match = [same_code(row.invoice_no_pay, row.invoice_no_dec) for row in rows]
     pairs["match_method"] = [
@@ -99,16 +139,17 @@ def find_matches(payments, declarations):
         for ref, invoice in zip(pairs["ref_match"], invoice_match)
     ]
 
-    pairs = pairs[pairs["match_score"] >= THRESHOLD]
+    # First pass: all clues, including the invoice number.
+    pairs["match_score"] = [score_pair(row) for row in rows]
+    first = best_payment_per_declaration(pairs[pairs["match_score"] >= THRESHOLD])
 
-    # Each declaration goes to its best payment only. Ties: prefer a quoted
-    # payment_id, then the shortest wait. A payment may keep several declarations.
-    pairs = pairs.sort_values(
-        ["match_score", "ref_match", "days_to_arrive", "payment_id"],
-        ascending=[False, False, True, True],
-    )
-    best = pairs.drop_duplicates("cusdec_id")
-    return best.sort_values(["payment_id", "cusdec_id"])[OUTPUT_COLUMNS].reset_index(drop=True)
+    # Second pass: only declarations the first pass could not place.
+    left = pairs[~pairs["cusdec_id"].isin(first["cusdec_id"])].copy()
+    left["match_score"] = [score_without_invoice(row) for row in left.itertuples()]
+    second = best_payment_per_declaration(left[left["match_score"] > 0])
+
+    matches = pd.concat([first, second])
+    return matches.sort_values(["payment_id", "cusdec_id"])[OUTPUT_COLUMNS].reset_index(drop=True)
 
 
 def read_table(path):

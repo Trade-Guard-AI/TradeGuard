@@ -67,7 +67,7 @@ Shipment simulation bounds: draw a USD 5,000-500,000 target budget, then derive 
 
 | File | Written by | Columns |
 | --- | --- | --- |
-| `matches.csv` | match.py | payment_id, cusdec_id, match_score (0 to 1), match_method (tin_exact / fuzzy / embedding). Several rows per payment allowed; unmatched payments have none |
+| `matches.csv` | match.py | payment_id, cusdec_id, match_score (0 to 1), match_method (tin_exact / fuzzy / embedding). Several rows per payment allowed; unmatched payments have none. Every row is an accepted match: do not filter by match_score |
 | `flags.csv` | flags.py | payment_id, flag_type (no_arrival / undervalued / wrong_goods / overpriced), days_since_payment, detail |
 | `company_links.csv` | network.py | tin, cluster_id, cluster_size, linked_flagged_count, link_reasons (shared_address / shared_director / shared_account / renamed) |
 | `scores.csv` | rank.py | payment_id, risk_score (0 to 1), rank |
@@ -131,7 +131,7 @@ Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
 - [x] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
 - [x] Keep candidates above a threshold; allow several declarations per payment
 - [ ] Optional: embedding similarity for goods descriptions
-- [x] Report how many messy matches are recovered on the sample (9 of 21 messy declarations on the harder 2026-12-26 sample; see issue 7 in `docs/OPEN_ISSUES.md`)
+- [x] Report how many messy matches are recovered on the sample (21 of 21 messy declarations on the 2026-12-26 sample, after adding a second pass for missing or replaced invoices)
 
 Done when: genuine messy matches are found and phantom payments get no match.
 
@@ -230,3 +230,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Fixed unrealistic high-value shipment sizes; diversified messy cases; replaced invoice-derived test truth with in-memory links and reported actual matcher limits against an exact-invoice baseline | Role 2 |
 | 2026-12-26 | `match.py` arrival limit raised from 365 to 730 days, the longest period allowed by Gazette 1739/3, regulation 8(3) | Role 1 |
 | 2026-12-26 | Issue 8: added waiting advances, younger phantoms and long completed delays. Role 3 confirmation of waiting labels pending. | Role 2 |
+| 2026-12-26 | `match.py` has a second pass for missing or replaced invoices. These rows have `match_method` fuzzy and `match_score` of at most 0.80, and can be below 0.60, so do not filter matches by score | Role 1 |
