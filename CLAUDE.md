@@ -14,12 +14,14 @@ TradeGuard AI follows every import payment that leaves Sri Lanka and flags the o
 
 ## 2. Data
 
-Real bank and customs records are confidential. We use **synthetic data** built on real product codes and prices (CEPII BACI), with fraud cases planted so we can measure accuracy. Always say so openly in the paper and video.
+Real bank and customs records are confidential. We use **synthetic companies, payments and declarations**, with fraud cases planted so we can measure accuracy on the simulation. Current samples and full data use reference unit values, origin countries and product descriptions from CEPII BACI HS22, release V202601, trade year 2024. Always disclose this distinction in the paper and video: real trade references do not make the generated transactions real or establish real-world detection accuracy.
 
 - **Snapshot date:** `2026-12-01`. All "days since payment" are counted to this date.
 - **Payment window:** `2024-01-01` to `2026-12-01`.
 - **Split:** by company (each importer TIN is entirely in train or test), 70/30. Never split randomly.
 - **Size parameter:** `generate_data.py --payments N` (default 5000; sample run uses 50).
+- **Reference source:** use `--baci PATH --countries PATH --products PATH` with matching annual trade, country-code and product-code files. The current source is BACI HS22 V202601, trade year 2024. `--demo-prices` remains an explicit offline alternative with illustrative prices. See `docs/DATA.md` for commands and limitations. Keep synthetic-data disclosure in documentation; generated CSV values use neutral names and IDs. Evaluation measures performance on planted cases, not real-market accuracy.
+- **Current simulation timing:** `on_arrival` payments use the arrival date. Legitimate delays are 120 to 330 days, with split shipments adding up to 8 days (338 maximum), within the current matcher's 365-day limit. These are simulation assumptions, not legal deadlines or verified route times.
 
 ### Target sizes (full run)
 
@@ -108,15 +110,15 @@ Shared rules for every script in `src/`:
 Run order: generate_data, match, flags, network, rank, explain, evaluate, then `streamlit run src/app.py`.
 
 ### `src/generate_data.py` (Role 2)
-Reads: BACI reference data. Writes: `data/` payments, declarations, companies, reference_prices, labels.
-- [ ] Arguments `--payments N` (default 5000), `--seed 42`, `--out data`
+Reads: annual BACI trade data and matching country/product dictionaries (or explicit offline demo prices). Writes: `data/` payments, declarations, companies, reference_prices, labels.
+- [ ] Arguments `--payments N` (default 5000), `--seed 42`, `--out data`; choose `--demo-prices` or `--baci PATH --countries PATH --products PATH`
 - [ ] Companies, including about 40 shell companies in about 8 linked groups (shared address, director, bank account or previous name)
-- [ ] Reference prices for 30 to 50 HS codes from CEPII BACI
+- [ ] BACI-derived reference prices for 30 to 50 HS codes, with official product descriptions
 - [ ] Payments 2024-01-01 to 2026-12-01 with realistic amounts, products and origins
 - [ ] Declarations with realistic transit times per origin
 - [ ] All planted cases in section 2, with labels
 - [ ] About 20% messy matches (supplier-name typos, changed invoice numbers, split shipments)
-- [ ] Commit the 50-row sample to `samples/` tonight (`--payments 50 --out samples`)
+- [ ] Commit the 50-payment sample and related input tables to `samples/` tonight (use the BACI command in `docs/DATA.md`)
 
 Done when: a full run finishes in seconds and every case type appears in the sample.
 
@@ -218,3 +220,7 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-25 | First version | Role 1 |
 | 2026-12-25 | Repo starts empty; file structure and per-file TODOs added (sections 4 and 5) | Role 1 |
 | 2026-12-25 | Rule 5: test-only tools go in `requirements.txt` without telling the group | Role 1 |
+| 2026-12-26 | Added Role 2 generator, explicit demo/BACI source selection, sample provenance and simulation timing assumptions | Role 2 |
+| 2026-12-26 | Removed synthetic-data markers from CSV values and moved run provenance into docs/data_sources | Role 2 |
+| 2026-12-26 | User chose illustrative reference prices for the prototype; real BACI data is optional future work | Role 2 |
+| 2026-12-26 | Following the BACI trial, adopted downloaded HS22 V202601 (trade year 2024) references and official product descriptions; offline demo mode retained | Role 2 |
