@@ -169,6 +169,54 @@ def test_messy_fraud_still_matches():
     assert pairs(result) == {("P001", "C001")}
 
 
+def test_missing_invoice_matches_on_supplier_and_goods():
+    result = run([payment()], [declaration(invoice_no="", supplier_name="Shenzen Bright Electronics")])
+    assert pairs(result) == {("P001", "C001")}
+    assert result.loc[0, "match_method"] == "fuzzy"
+    assert 0 < result.loc[0, "match_score"] <= 0.8
+
+
+def test_replaced_invoice_on_split_shipment():
+    result = run(
+        [payment()],
+        [
+            declaration(cusdec_id="C001", invoice_no="DN-88-1", declared_value_usd=35000.0),
+            declaration(cusdec_id="C002", invoice_no="DN-91-2", declared_value_usd=15000.0),
+        ],
+    )
+    assert pairs(result) == {("P001", "C001"), ("P001", "C002")}
+
+
+def test_missing_invoice_fraud_still_matches():
+    undervalued = declaration(invoice_no="", declared_value_usd=5000.0)
+    wrong_goods = declaration(invoice_no="", hs_code="252329")
+    assert pairs(run([payment()], [undervalued])) == {("P001", "C001")}
+    assert pairs(run([payment()], [wrong_goods])) == {("P001", "C001")}
+
+
+def test_missing_invoice_needs_more_than_the_supplier():
+    # Same supplier, but different goods and a very different amount.
+    result = run(
+        [payment()],
+        [declaration(invoice_no="", hs_code="252329", declared_value_usd=5000.0)],
+    )
+    assert result.empty
+
+
+def test_missing_invoice_needs_the_same_supplier():
+    result = run([payment()], [declaration(invoice_no="", supplier_name="Mumbai Textile Exports")])
+    assert result.empty
+
+
+def test_missing_invoice_goes_to_the_closest_amount():
+    # Two payments to one supplier for the same goods; the amount decides.
+    result = run(
+        [payment(), payment(payment_id="P002", invoice_no="INV-2025-0932", amount_usd=9000.0)],
+        [declaration(invoice_no="", declared_value_usd=9000.0)],
+    )
+    assert pairs(result) == {("P002", "C001")}
+
+
 def test_arrival_window():
     def matched(arrival_date):
         return not run([payment()], [declaration(arrival_date=arrival_date)]).empty
