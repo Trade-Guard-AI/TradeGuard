@@ -131,7 +131,7 @@ Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
 - [x] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
 - [x] Keep candidates above a threshold; allow several declarations per payment
 - [ ] Optional: embedding similarity for goods descriptions
-- [x] Report how many messy matches are recovered on the sample (21 of 21 messy declarations on the 2026-12-26 sample, after adding a second pass for missing or replaced invoices)
+- [x] Report how many messy matches are recovered on the sample (55 of 56 declarations, clean and messy, are linked on the current sample; the one missed has a replaced invoice and a misplaced space in the supplier name, which lowers the name similarity to 0.68, under the 0.75 limit; its payment is still matched through the other four parts)
 
 Done when: genuine messy matches are found and phantom payments get no match.
 
@@ -234,3 +234,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Issue 8: added waiting advances, younger phantoms and long completed delays. Role 3 confirmation of waiting labels pending. | Role 2 |
 | 2026-12-26 | `match.py` has a second pass for missing or replaced invoices. These rows have `match_method` fuzzy and `match_score` of at most 0.80, and can be below 0.60, so do not filter matches by score | Role 1 |
 | 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |
+| 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
