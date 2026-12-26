@@ -41,7 +41,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 | waiting | ~2% | Honest outstanding advances aged 60–180 or 181–364 days. Most in the older group are machinery. Proposed evaluation labels pending Role 3: fraud_type=none, is_legitimate_delay=True, is_open=False. |
 | phantom | ~5% | Payment made, no declaration ever; often a new company linked to others |
 | undervalued | ~4% | Declared value far below amount paid |
-| wrong_goods | ~3% | Declared HS code or description differs from what was paid for |
+| wrong_goods | ~3% | Declared HS code differs from what was paid for |
 | overpriced | ~3% | Paid USD per kg far above the reference range |
 | open | small | Paid shortly before the snapshot; still legitimately in transit; NOT fraud |
 
@@ -140,7 +140,9 @@ Reads: payments, declarations, matches, reference_prices. Writes: `outputs/flags
 - [ ] `no_arrival`: unmatched after expected transit time for the origin plus an allowance
 - [ ] Never flag payments in the open window before the snapshot date
 - [ ] `undervalued`: declared value far below amount paid
-- [ ] `wrong_goods`: declared HS code or description differs from the payment
+- [ ] `wrong_goods`: the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value
+  - Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
+  - Known limit: goods misdescribed under the correct HS code are not flagged.
 - [ ] `overpriced`: paid USD per kg above the reference high
 - [ ] `detail` text includes the numbers behind the flag
 
@@ -232,3 +234,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Issue 8: added waiting advances, younger phantoms and long completed delays. Role 3 confirmation of waiting labels pending. | Role 2 |
 | 2026-12-26 | `match.py` has a second pass for missing or replaced invoices. These rows have `match_method` fuzzy and `match_score` of at most 0.80, and can be below 0.60, so do not filter matches by score | Role 1 |
 | 2026-12-26 | Split is now 70% training, 15% validation, 15% test; `rank.py` may read labels of training companies only; `rank.py` input list completed; `evaluate.py` also writes `results_by_type.csv` | Role 3 |
+| 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |

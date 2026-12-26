@@ -63,7 +63,9 @@ Each step is a separate Python file with fixed CSV inputs and outputs (see `CLAU
 ## 7. Methods
 
 - **Matching:** filter by importer TIN; score candidate declarations on supplier-name similarity (rapidfuzz, optional embeddings), invoice similarity, HS code agreement, amount closeness and date order; keep matches above a threshold; allow one payment to match several declarations.
-- **Flags:** `no_arrival` after expected transit time plus allowance (payments in the open window before the snapshot are never flagged); `undervalued` when declared value is far below the amount paid; `wrong_goods` when HS code or description differs; `overpriced` when paid USD per kg is above the reference high.
+- **Flags:** `no_arrival` after expected transit time plus allowance (payments in the open window before the snapshot are never flagged); `undervalued` when declared value is far below the amount paid; `wrong_goods` when the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value; `overpriced` when paid USD per kg is above the reference high.
+  - `wrong_goods`: Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
+  - `wrong_goods`: Known limit: goods misdescribed under the correct HS code are not flagged.
 - **Network:** a graph of companies with edges for shared address, director, bank account or previous name; connected groups become clusters with a count of flagged members.
 - **Risk ranking:** a scikit-learn model (gradient boosting, or Isolation Forest if labels are too few) on features such as days since payment versus expected transit, value ratio, price ratio, company age at payment, cluster size and flagged neighbours.
 - **Explanations:** templates filled with the numbers behind each flag; optional LLM rewording without new facts.
