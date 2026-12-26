@@ -176,17 +176,19 @@ With `--repeats 20` (full data only, for the paper) it also reads the other inpu
 - [ ] Results table ready for paper section 6
 
 ### `src/explain.py` (Role 5)
-Reads: payments, scores, flags, company_links. Writes: `outputs/alerts.csv`.
-- [ ] One plain-language reason per flagged payment, built from templates per flag type
-- [ ] Use real numbers: amount, days, value gap, price ratio, company age, linked flagged companies
+Reads: payments, companies (for company age), scores, flags, company_links. Writes: `outputs/alerts.csv`.
+- [x] One plain-language reason per flagged payment, built from templates per flag type
+- [x] Use real numbers: amount, days, value gap, price ratio, company age, linked flagged companies
+  - The value gap, goods and price ratio are read from the `detail` text in `flags.csv`. If that wording changes, `tests/test_explain.py` fails and the detail text is shown as it is.
 - [ ] Optional LLM rewording, never adding facts
 
 ### `src/app.py` (Role 5)
-Reads: outputs (alerts, company_links) and inputs (payments, declarations, companies).
-- [ ] Ranked alert list with filters (flag type, amount)
-- [ ] Alert detail: payment next to its declaration(s), reason, risk score
-- [ ] Network view of the importer's cluster
+Reads: outputs (alerts, flags, matches, company_links) and inputs (payments, declarations, companies).
+- [x] Ranked alert list with filters (flag type, amount)
+- [x] Alert detail: payment next to its declaration(s), reason, risk score
+- [x] Network view of the importer's cluster
 - [ ] Demo flow for the video
+- Until every module exists, `python tests/preview_dashboard.py` opens it with stand-in data. Never quote those numbers.
 
 ### `src/run_pipeline.py` (Role 4)
 - [ ] Runs every step above in order with shared `--input` and `--outputs`
@@ -242,3 +244,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Concept paper is written in `docs/CONCEPT_PAPER.md`: each role fills in its own section; Role 1 checks duplicates and mismatches, then makes the PDF | Role 1 |
 | 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |
 | 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
+| 2026-12-26 | Added `explain.py` and `app.py`. `explain.py` also reads companies; `app.py` also reads flags and matches. No columns changed. `requirements.txt` now needs streamlit 1.65 or later | Role 5 |
