@@ -1,0 +1,181 @@
+"""Flag payments whose goods look wrong (Role 4).
+
+Reads payments.csv, declarations.csv, reference_prices.csv and matches.csv; writes flags.csv.
+Flags raised here, for matched payments only:
+- undervalued: far less was declared than was paid
+- wrong_goods: the declared goods are not the goods that were paid for
+- overpriced:  the price per kg is far above the reference range
+A payment can have several flags, one row each. no_arrival is not built yet.
+
+Run from the repo root, after match.py:  python src/flags.py --input samples
+"""
+
+import argparse
+from pathlib import Path
+
+import pandas as pd
+from rapidfuzz import fuzz, utils
+
+# All waiting times are counted to this date (CLAUDE.md section 2), never to today.
+SNAPSHOT_DATE = "2026-12-01"
+
+# Cutoffs are provisional team choices, not legal limits.
+UNDERVALUED_BELOW = 0.50  # total declared value / amount paid
+SAME_FAMILY_DIGITS = 4  # HS codes sharing these first digits are the same product family
+SIMILAR_DESCRIPTION = 80  # 0 to 100; at or above this, two descriptions agree
+MIN_WRONG_VALUE_SHARE = 0.50  # share of declared value held by mismatched declarations
+OVERPRICED_ABOVE = 1.5  # times the reference high price per kg
+FULLY_DECLARED = 0.90  # from this share of the payment, the shipment looks complete
+
+OUTPUT_COLUMNS = ["payment_id", "flag_type", "days_since_payment", "detail"]
+
+
+def description_similarity(a, b):
+    """0 to 100, ignoring case, punctuation and word order. None if either is blank."""
+    a, b = utils.default_process(a), utils.default_process(b)
+    if a == "" or b == "":
+        return None
+    return fuzz.token_sort_ratio(a, b)
+
+
+def goods_differ(paid_code, declared_code, similarity):
+    """True when a declaration's goods are not the goods that were paid for."""
+    if paid_code == "" or declared_code == "" or paid_code == declared_code:
+        return False
+    if paid_code[:SAME_FAMILY_DIGITS] != declared_code[:SAME_FAMILY_DIGITS]:
+        return True
+    # Same family: only a clearly different description makes it wrong goods.
+    return similarity is not None and similarity < SIMILAR_DESCRIPTION
+
+
+def check_undervalued(paid, declared, count):
+    """Return the detail text, or None when there is nothing to flag."""
+    if not (paid > 0 and declared / paid < UNDERVALUED_BELOW):
+        return None
+    return (
+        f"Declared USD {declared:,.2f} of USD {paid:,.2f} paid ({declared / paid:.1%}), "
+        f"adding up {count} declaration(s); part of the shipment may be missing or on its way"
+    )
+
+
+def check_wrong_goods(goods):
+    """Return the detail text, or None.
+
+    goods holds one payment's matched declarations, of which at least one differs.
+    """
+    wrong = goods[goods["differs"]]
+    total = goods["declared_value_usd"].sum()
+    if wrong["declared_value_usd"].sum() < MIN_WRONG_VALUE_SHARE * total:
+        return None
+
+    # Describe the largest mismatched declaration.
+    row = wrong.sort_values("declared_value_usd", ascending=False).iloc[0]
+    detail = (
+        f"Paid for HS {row['hs_code_pay']} ({row['goods_description_pay'] or 'no description'}) "
+        f"but declared HS {row['hs_code_dec']} ({row['goods_description_dec'] or 'no description'}); "
+        f"{len(wrong)} of {len(goods)} declaration(s) differ"
+    )
+    if pd.notna(row["similarity"]) and row["similarity"] >= SIMILAR_DESCRIPTION:
+        detail += "; description matches: possible typo or misclassification"
+    return detail
+
+
+def check_overpriced(paid, declared, weight, high):
+    """Return the detail text, or None. high is None when the product has no reference price."""
+    if high is None or not (paid > 0 and weight > 0):
+        return None
+    if declared / paid >= FULLY_DECLARED:
+        price, used = paid / weight, "amount paid / total kg"
+    else:
+        # Part of the shipment seems to be missing, so the full payment over the weight
+        # that did arrive would look too expensive. Judge what arrived on its own value.
+        price = declared / weight
+        used = f"declared value / total kg, because only {declared / paid:.1%} of the payment was declared"
+    if not price > OVERPRICED_ABOVE * high:
+        return None
+    return (
+        f"Price USD {price:,.2f} per kg is {price / high:.1f} times the reference high "
+        f"of USD {high:,.2f}; price used: {used}"
+    )
+
+
+def find_flags(payments, declarations, matches, reference_prices):
+    """Return the flags table: one row per payment and flag."""
+    highs = dict(zip(reference_prices["hs_code"], reference_prices["high_usd_per_kg"]))
+    # Every row in matches is an accepted match, whatever its match_score.
+    matched = matches[["payment_id", "cusdec_id"]].merge(payments, on="payment_id").merge(
+        declarations, on="cusdec_id", suffixes=("_pay", "_dec")
+    )
+
+    # Compare the goods on every declaration.
+    matched["similarity"] = [
+        description_similarity(paid, declared)
+        for paid, declared in zip(matched["goods_description_pay"], matched["goods_description_dec"])
+    ]
+    matched["differs"] = [
+        goods_differ(paid, declared, similarity)
+        for paid, declared, similarity in zip(
+            matched["hs_code_pay"], matched["hs_code_dec"], matched["similarity"])
+    ]
+    mismatched = matched[matched["payment_id"].isin(matched.loc[matched["differs"], "payment_id"])]
+    wrong_goods = {payment_id: check_wrong_goods(goods)
+                   for payment_id, goods in mismatched.groupby("payment_id")}
+
+    # Add up all declarations of each payment. A blank value or weight makes the
+    # total unknown (NaN), which raises no flag.
+    totals = matched.groupby("payment_id").agg(
+        paid=("amount_usd", "first"),
+        payment_date=("payment_date", "first"),
+        hs_code=("hs_code_pay", "first"),
+        declared=("declared_value_usd", lambda values: values.sum(skipna=False)),
+        weight=("quantity_kg", lambda values: values.sum(skipna=False)),
+        count=("cusdec_id", "size"),
+    )
+
+    rows = []
+    for payment in totals.itertuples():
+        days = (pd.Timestamp(SNAPSHOT_DATE) - pd.Timestamp(payment.payment_date)).days
+        wrong = wrong_goods.get(payment.Index)
+        found = {
+            "undervalued": check_undervalued(payment.paid, payment.declared, payment.count),
+            "wrong_goods": wrong,
+            # The reference price is for the goods paid for, not for other goods.
+            "overpriced": None if wrong else check_overpriced(
+                payment.paid, payment.declared, payment.weight, highs.get(payment.hs_code)
+            ),
+        }
+        rows += [(payment.Index, flag, days, detail) for flag, detail in found.items() if detail]
+    return pd.DataFrame(rows, columns=OUTPUT_COLUMNS)
+
+
+def read_table(path, number_columns=()):
+    """Read a CSV as text, so IDs and HS codes keep leading zeros; convert only the numbers."""
+    table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    for column in number_columns:
+        table[column] = pd.to_numeric(table[column])
+    return table
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Flag payments whose goods look wrong")
+    parser.add_argument("--input", default="data", help="folder with the input CSVs")
+    parser.add_argument("--outputs", default="outputs", help="folder with matches.csv, and for flags.csv")
+    args = parser.parse_args()
+
+    input_folder, output_folder = Path(args.input), Path(args.outputs)
+    payments = read_table(input_folder / "payments.csv", ["amount_usd"])
+    declarations = read_table(input_folder / "declarations.csv", ["quantity_kg", "declared_value_usd"])
+    reference_prices = read_table(input_folder / "reference_prices.csv", ["high_usd_per_kg"])
+    matches = read_table(output_folder / "matches.csv")
+
+    flags = find_flags(payments, declarations, matches, reference_prices)
+    flags.to_csv(output_folder / "flags.csv", index=False, encoding="utf-8")
+
+    print(f"Payments flagged: {flags['payment_id'].nunique()} of {len(payments)}")
+    for flag_type in ["undervalued", "wrong_goods", "overpriced"]:
+        print(f"  {flag_type}: {(flags['flag_type'] == flag_type).sum()}")
+    print("no_arrival is not checked yet")
+
+
+if __name__ == "__main__":
+    main()
