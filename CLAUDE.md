@@ -66,7 +66,7 @@ Shipment simulation bounds: draw a USD 5,000-500,000 target budget, then derive 
 
 | File | Written by | Columns |
 | --- | --- | --- |
-| `matches.csv` | match.py | payment_id, cusdec_id, match_score (0 to 1), match_method (tin_exact / fuzzy / embedding). Several rows per payment allowed; unmatched payments have none |
+| `matches.csv` | match.py | payment_id, cusdec_id, match_score (0 to 1), match_method (tin_exact / fuzzy / embedding). Several rows per payment allowed; unmatched payments have none. Every row is an accepted match: do not filter by match_score |
 | `flags.csv` | flags.py | payment_id, flag_type (no_arrival / undervalued / wrong_goods / overpriced), days_since_payment, detail |
 | `company_links.csv` | network.py | tin, cluster_id, cluster_size, linked_flagged_count, link_reasons (shared_address / shared_director / shared_account / renamed) |
 | `scores.csv` | rank.py | payment_id, risk_score (0 to 1), rank |
