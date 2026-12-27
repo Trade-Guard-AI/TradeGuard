@@ -105,6 +105,8 @@ def explain_flag(flag_type, days, detail):
         )
         if int(values["total"]) > 1:
             sentence += f" on {values['wrong']} of {values['total']} declarations"
+        if "AI note: " in detail:  # from flags.py --llm; the reader must see that an AI wrote it
+            return f"{sentence}. AI note: {detail.split('AI note: ', 1)[1].rstrip('.')}."
         if "possible typo" in detail:
             sentence += ". The descriptions are alike, so the code may be a typing mistake"
         return sentence + "."
@@ -137,9 +139,10 @@ def explain_links(link):
     words = link_words(link["link_reasons"])
     if words:
         sentence += f" by {join_words(words)}"
-    flagged = link["linked_flagged_count"]
-    if flagged > 0:
-        sentence += f". Flagged companies in this group: {flagged}"
+    # network.py counts the OTHER companies in the group that have a no_arrival flag.
+    waiting = link["linked_flagged_count"]
+    if waiting > 0:
+        sentence += f". No matching goods were found for payments by {waiting} of them"
     return sentence + "."
 
 
