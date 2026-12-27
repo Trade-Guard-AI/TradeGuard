@@ -32,11 +32,12 @@ def link(**changes):
     return {**row, **changes}
 
 
-def run(payments=None, flag_rows=None, links=None, scores=None, registered="2026-05-29"):
+def run(payments=None, flag_rows=None, links=None, scores=None, registered="2026-05-29", matched=()):
     return explain.find_alerts(
         pd.DataFrame(payments or [payment()]),
         pd.DataFrame([{"tin": "012345678", "registration_date": registered}]),
-        pd.DataFrame(flag_rows or [flag()]),
+        pd.DataFrame({"payment_id": list(matched)}),
+        pd.DataFrame([flag()] if flag_rows is None else flag_rows, columns=list(flag())),
         pd.DataFrame(links or [link()]),
         pd.DataFrame(scores or [{"payment_id": "P001", "risk_score": 0.9, "rank": 1}]),
     )
@@ -65,6 +66,32 @@ def test_columns_and_order():
     )
     assert list(alerts.columns) == explain.OUTPUT_COLUMNS
     assert list(alerts["payment_id"]) == ["P002", "P001"]  # best rank first, unflagged P003 left out
+
+
+def test_payment_to_watch_in_full():
+    assert reason(flag_rows=[]) == (
+        "USD 100,000 was paid to a supplier in Singapore on 19 June 2026. "
+        "No matching goods were found after 165 days, which is still within our waiting time for these goods. "
+        "The importer was registered 21 days before the payment. "
+        "It is linked to 4 other companies by address and director. "
+        "No matching goods were found for payments by 4 of them."
+    )
+
+
+def test_watch_list_is_unflagged_risky_and_still_waiting():
+    # P001 is flagged with a low score, P002 is just risky enough, P003 is not, and P004's goods arrived.
+    alerts = run(
+        payments=[payment(payment_id=f"P00{n}") for n in (1, 2, 3, 4)],
+        scores=[{"payment_id": f"P00{n}", "risk_score": s, "rank": r}
+                for n, s, r in [(1, 0.1, 4), (2, 0.4, 2), (3, 0.3999, 3), (4, 0.9, 1)]],
+        matched=["P004"],
+    )
+    assert list(alerts["payment_id"]) == ["P002", "P001"]
+
+
+def test_risk_levels():
+    assert [explain.risk_level(score) for score in (0.0, 0.3999, 0.4, 0.7999, 0.8, 1.0)] == [
+        "Low", "Low", "Medium", "Medium", "High", "High"]
 
 
 # The next three use the text that flags.py really writes, so they fail if its wording changes.
@@ -148,7 +175,7 @@ def test_unknown_flag_type_stops_with_a_clear_message():
 def test_main_keeps_leading_zeros(tmp_path, monkeypatch):
     tables = {
         "payments": [payment()], "companies": [{"tin": "012345678", "registration_date": "2026-05-29"}],
-        "flags": [flag()], "company_links": [link()],
+        "matches": [{"payment_id": "P999"}], "flags": [flag()], "company_links": [link()],
         "scores": [{"payment_id": "P001", "risk_score": 0.9, "rank": 1}],
     }
     for name, rows in tables.items():

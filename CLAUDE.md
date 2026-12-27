@@ -188,10 +188,12 @@ With `--repeats 20` (full data only, for the paper) it also reads the other inpu
 - [ ] Results table ready for paper section 6
 
 ### `src/explain.py` (Role 5)
-Reads: payments, companies (for company age), scores, flags, company_links. Writes: `outputs/alerts.csv`.
+Reads: payments, companies (for company age), matches, scores, flags, company_links. Writes: `outputs/alerts.csv`.
 - [x] One plain-language reason per flagged payment, built from templates per flag type
 - [x] Use real numbers: amount, days, value gap, price ratio, company age, linked flagged companies
   - The value gap, goods and price ratio are read from the `detail` text in `flags.csv`. If that wording changes, `tests/test_explain.py` fails and the detail text is shown as it is.
+- [x] Payments to watch, as agreed by the team: no flag, no matched goods and a `risk_score` of 0.4 or more. They are extra rows in `alerts.csv`; a row is a payment to watch when its payment_id is not in `flags.csv`
+- [x] Risk levels for reading: High from 0.8, Medium from 0.4, Low below that. Team choices; `evaluate.py` does not use them. Check them again on the BACI price run
 - [ ] Optional LLM rewording, never adding facts
 
 ### `src/app.py` (Role 5)
@@ -199,6 +201,7 @@ Reads: outputs (alerts, flags, matches, company_links) and inputs (payments, dec
 - [x] Ranked alert list with filters (flag type, amount)
 - [x] Alert detail: payment next to its declaration(s), reason, risk score
 - [x] Network view of the importer's cluster
+- [x] Watch list tab, kept apart from the alerts and their totals
 - [ ] Demo flow for the video
 - Until every module exists, `python tests/preview_dashboard.py` opens it with stand-in data. Never quote those numbers.
 
@@ -260,3 +263,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Added `network.py`. An address or a director alone no longer links companies, and `linked_flagged_count` counts only companies with a `no_arrival` flag. See section 5, `network.py` | Role 4 |
 | 2026-12-26 | Added `llm_check.py` and the `--llm` option of `flags.py` and `run_pipeline.py`, as agreed by the team. An LLM writes the note on `wrong_goods` flags. Off by default; flags, columns and scores do not change. Real records need permission first. See section 5, `llm_check.py` | Role 4 |
 | 2026-12-26 | Added `explain.py` and `app.py`. `explain.py` also reads companies; `app.py` also reads flags and matches. No columns changed. `requirements.txt` now needs streamlit 1.65 or later | Role 5 |
+| 2026-12-27 | `alerts.csv` also lists payments to watch: no flag, no matched goods, `risk_score` of 0.4 or more. Columns are unchanged; to count alerts only, keep payment_ids that are in `flags.csv`. `explain.py` also reads matches. The dashboard has a Watch list tab and shows risk as High, Medium or Low | Role 5 |
