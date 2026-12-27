@@ -17,15 +17,18 @@ pip install -r requirements.txt
 
 ```bash
 python src/run_pipeline.py --input samples       # quick check on sample data (run before every push)
-python src/run_pipeline.py --generate 5000       # generate full data into data/ and run
-streamlit run src/app.py                          # dashboard (reads outputs/)
+python src/run_pipeline.py --generate 5000       # generate full data (demo prices) into data/ and run
+streamlit run src/app.py -- --input samples       # dashboard after the sample run
+streamlit run src/app.py                          # dashboard after the full run
 ```
+
+For real BACI reference prices, see [`docs/DATA.md`](docs/DATA.md).
 
 Run each module on its own the same way, for example `python src/match.py --input samples`.
 
 ## Status
 
-`src/` starts empty. Each owner creates their own files from the TODO list in [`CLAUDE.md`](CLAUDE.md) section 5. Role 2 commits the 50-row sample to `samples/`.
+All modules are built, and the full pipeline runs. Open questions between modules are in [`docs/OPEN_ISSUES.md`](docs/OPEN_ISSUES.md).
 
 | File | Owner |
 | --- | --- |

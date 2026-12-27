@@ -50,7 +50,7 @@ Reference trade prices --------------------+
 | --- | --- | --- |
 | 1. Match | Finds the declarations that belong to each payment | Weighted fuzzy matching in two passes |
 | 2. Flag | Marks missing goods, low declared values, wrong goods and high prices | Transparent rules (Section 5a) |
-| 3. Link companies | Groups importers that share an address, director, bank account or earlier name | Network graph (Section 5a) |
+| 3. Link companies | Groups importers that share a bank account or an earlier name, or both an address and a director | Network graph (Section 5a) |
 | 4. Rank | Puts the riskiest payments first | Machine-learning model (Section 5b) |
 | 5. Explain | Gives the reason for each alert, with its numbers | Text templates |
 | 6. Dashboard | Shows investigators the ranked alerts and the records behind them | Streamlit |
