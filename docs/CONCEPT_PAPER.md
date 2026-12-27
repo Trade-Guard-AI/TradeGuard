@@ -117,20 +117,22 @@ About 20% of the payments whose goods arrived are deliberately messy, with missp
 
 ### 5a. Flags and company network
 
-**Flags.** Four rules compare each payment with its matched declarations. Every flag states the numbers behind it.
+**Flags.** Four fixed rules, not AI, check each payment against its matched declarations. Every flag states the numbers behind it.
 
 | Flag | Raised when |
 | --- | --- |
 | No arrival | No matching goods after 90 days (advance payment), 365 days (advance payment for machinery) or 30 days (payment on arrival) |
-| Undervalued | Declared value is below 50% of the amount paid |
-| Wrong goods | The declared product belongs to a different product family (first four digits of the code), or to the same family but with a different code and a clearly different description |
+| Undervalued | Total declared value is below 50% of the amount paid |
+| Wrong goods | The declared product belongs to a different product family (first four digits of the code), or to the same family but with a different code and a clearly different description. These goods must make up at least half of the declared value |
 | Overpriced | Price per kilogram is more than 1.5 times the top of the reference range |
 
-These limits are team choices. By law, most goods have 180 days to arrive after an advance payment, and machinery has 365 days ([Gazette 1739/3](https://faolex.fao.org/docs/pdf/srl207782.pdf)). A no-arrival flag at 90 days is therefore an early warning, not proof that a rule was broken.
+These limits are team choices. By law, most goods have 180 days to arrive after an advance payment, and machinery has 365 days ([Gazette 1739/3](https://faolex.fao.org/docs/pdf/srl207782.pdf)). A no-arrival flag at 90 days is therefore an early warning, not proof that a rule was broken. One known gap is goods described falsely under the correct product code, which are not flagged.
 
 **Company network.** A fraudster can close one company and continue with another. We draw a graph in which each company is a point, and link two companies if they share a bank account or a former name, or if they share both an address and a director. An address alone is not enough, because unrelated firms share buildings. Connected companies form a group, and we count how many other companies in it have a no-arrival flag.
 
-In our data this finds all 8 planted groups and links no honest company. The test is easy, because each planted group shares exactly the same details. Real shell companies would hide their links better.
+In five simulated sets of 5,000 payments (BACI prices, seeds 7, 42, 101, 102 and 103), this found all 8 planted groups each time and linked no honest company. The test is easy, because each planted group shares exactly the same details. Real shell companies would hide their links better. Group information did not improve the risk ranking in our tests; its use here is to show investigators which companies are connected.
+
+<!-- Ranking with and without the two group features: seeds 7 and 42, 20 company splits each. -->
 
 ### 5b. Risk ranking
 
@@ -180,17 +182,29 @@ This supports Sustainable Development Goal target 16.4, which calls for reducing
 
 ## 8. Responsible AI and generative AI disclosure
 
-**People decide.** TradeGuard supports investigators. It never accuses a company or blocks a payment. Each alert gives its reasons and shows the records behind it, so an officer can check or dismiss it.
+**People decide.** A flag is a reason to check a payment, not proof of fraud. TradeGuard never accuses a company or blocks a payment. Each alert shows its reasons and the records behind it, and an officer decides what to do.
 
-**Fairness.** The model uses company age and company links, so a new but honest business, or a family firm with shared details, could be ranked too high. Before real use, false alarms should be checked separately for new and small importers.
+**What is AI and what is not.** Two parts use AI: the risk ranking, a model trained on labelled simulated payments (Section 5b), and an optional note written by a large language model. The rest is not AI. Matching uses text similarity with weights we set by hand, the flags are fixed rules, the company network is graph analysis, and alert explanations are sentence templates filled with numbers from the data.
 
-**Privacy.** We used no real company or personal data. A real system would hold sensitive records and should run inside the agency that owns them.
+**The optional AI note.** It is off by default. For payments already flagged as wrong goods, a language model (gpt-oss-120b, run by Groq) can judge whether the two descriptions may mean the same product. Its answer is marked "AI note" and never changes a flag or a score. Only goods descriptions and product codes are sent. Without a key, internet or a valid answer, a simple spelling comparison is used instead.
 
-**AI inside the product.** The ranking model is described in Section 5b. One optional feature uses generative AI: for payments already flagged as wrong goods, a language model (gpt-oss-120b, run by Groq) can add a short note on whether the two descriptions may mean the same thing. It is off by default, never adds or removes a flag, and was not used for the results in this paper. It sends goods descriptions and product codes to an outside company, so it must not be used on real records without the data owner's permission.
+A description could hide instructions to the model. We tell the model to ignore them, do not send text that looks like instructions, and discard any reply that gets either of two check questions wrong. This lowers the risk but cannot remove it.
 
-**Generative AI disclosure.** We used Claude Code (Anthropic) to help write and test program code, measure results, check sources and draft this paper. The team is responsible for all of its content.
+We tested the note on two simulated sets of 5,000 payments (BACI prices, seeds 7 and 42). Our data has no trade-style wording or product-code typos, so we added both for this test. Among flagged payments, it recognised 170 of 193 typos (88%) and 286 of 291 planted wrong-goods cases (98%). It was not used for any result in Sections 3 to 6.
+
+**AI we tested and rejected.**
+
+- *Predicting arrival times:* on the same two sets, a trained model was no better than the usual time for each country (average error 29.8 days in both, against 29.6 and 29.7). Our simulated delays are random, so there was little more to learn.
+- *Comparing descriptions by meaning (embeddings):* on 113 description pairs written for testing, a small language model (all-MiniLM-L6-v2) missed 27 of 30 closely related but different products, such as cotton and polyester fabric.
+
+**Limits and fairness.** All accuracy figures come from simulated data, and we designed the test cases ourselves, so real results may be worse. The ranking uses company age and links, so an honest new business, or a family firm with shared details, could be ranked too high. Before real use, false alarms should be checked separately for new and small importers.
+
+**Privacy.** We used no real company or payment records. A real system should run inside the agency that owns the data. Real descriptions must not be sent to an outside service, such as Groq, without the data owner's permission.
+
+**Generative AI disclosure.** We used Claude Code (Anthropic) to help write and test program code, write test descriptions, measure results, check sources and draft this paper. The team is responsible for all of its content. **[TO CONFIRM: each member adds any other AI tool they used for code, text, images or video.]**
 
 <!--
+The arrival-time model was trained on one set and tested on the other, both ways.
 TO CONFIRM BEFORE SUBMITTING: every member adds any other AI tool they used (for code, text, images or video)
 to the disclosure above, and checks that the sentence is true for their own work.
 -->
