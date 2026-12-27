@@ -28,7 +28,13 @@ USE THESE EXACT FACTS, so that all sections agree:
 
 ## 1. Problem
 
-*To be written by Role 5 (about 200 words).*
+When an importer pays a foreign supplier in advance, the dollars leave Sri Lanka before any goods arrive. Most of these payments are honest. A false one looks the same on the day it is made: an invoice, a supplier and a bank transfer. The difference shows only later, when the goods do not come.
+
+This has already happened on a large scale. In July 2026 the Criminal Investigation Department (CID) told Parliament's Committee on Public Finance that about USD 715 million was sent abroad between 2023 and 2026 for imports that never arrived ([News 1st](https://english.newsfirst.lk/2026/07/22/how-715-million-quietly-left-sri-lanka-billion-rupee-scheme-investigators-say-fooled-the-system)). The money went through 105 short-lived companies, which kept changing names and closed after about six months ([Sunday Times](https://www.sundaytimes.lk/260621/news/govt-takes-prompt-action-to-stop-forex-fraud-646962.html)).
+
+It is part of a wider problem. Trade misinvoicing, which means giving false details about traded goods, costs the country an estimated USD 4.1 billion a year (Global Financial Integrity, average for 2009 to 2018, reported by the [Sunday Times](https://www.sundaytimes.lk/220710/news/exporters-importers-shift-rs-13-2-trillion-overseas-via-dodgy-invoicing-488561.html)). Every dollar lost this way is foreign currency that cannot pay for real imports.
+
+The hard part is noticing in time. A customs declaration is filed only when goods arrive, so a payment for goods that never come has no declaration to be compared with (see Section 2). This paper asks a simple question: can we spot these payments early enough to act?
 
 ## 2. Existing systems and the gap
 
@@ -92,7 +98,15 @@ We designed the errors in this data ourselves, so real records may be harder. On
 
 ## 7. Impact
 
-*To be written by Role 5 (about 150 words).*
+**Earlier warning.** Until now, missing goods could be confirmed only after 180 days, according to the Governor of the Central Bank ([EconomyNext, November 2026](https://economynext.com/sri-lanka-plugs-50000-import-advance-loophole-as-banks-customs-tighten-checks-290864/)). For most goods, TradeGuard flags an advance payment with no matching goods after 90 days, half that time. Its watch list shows risky payments even sooner.
+
+**Who benefits:**
+
+- **Customs and the Central Bank** get one ranked list, with the reason and the records for each payment, so officers can start with the riskiest.
+- **Honest importers** face fewer needless questions, because genuine delays usually rank below suspicious payments. Section 6 measures this on simulated data.
+- **The country** could keep more foreign currency. As an illustration, not a forecast, stopping 1% of the USD 715 million would have kept about USD 7 million in Sri Lanka.
+
+This supports Sustainable Development Goal target 16.4, which calls for reducing illicit financial flows. Real impact can be measured only in a pilot (see Section 9).
 
 ## 8. Responsible AI and generative AI disclosure
 
