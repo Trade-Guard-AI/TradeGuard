@@ -24,9 +24,10 @@ def payment(number, amount, **changes):
 
 @pytest.fixture
 def folder(tmp_path):
-    """Two flagged payments by linked companies: P001 never arrived, P002 was declared at 40%."""
+    """P001 never arrived and P002 was declared at 40%, both flagged and by linked companies. P004 is only to watch."""
     tables = {
-        "payments": [payment(1, 60000.0), payment(2, 300000.0), payment(3, 1000.0)],
+        "payments": [payment(1, 60000.0), payment(2, 300000.0), payment(3, 1000.0),
+                     payment(4, 7000.0, importer_tin="000000001", payment_date="2026-10-01")],
         "declarations": [{
             "cusdec_id": "C001", "supplier_name": "Bright & Co", "hs_code": "052051", "goods_description": "Cotton yarn",
             "quantity_kg": 100.0, "declared_value_usd": 120000.0, "invoice_no": "INV-1", "arrival_date": "2026-02-10"}],
@@ -35,7 +36,8 @@ def folder(tmp_path):
                        "bank_account": f"LK-{n}", "previous_names": ""} for n in (1, 2, 3)],
         "alerts": [
             {"payment_id": "P002", "importer_tin": "000000002", "amount_usd": 300000.0, "risk_score": 0.6, "rank": 2, "reason": "Reason two."},
-            {"payment_id": "P001", "importer_tin": "000000001", "amount_usd": 60000.0, "risk_score": 0.9, "rank": 1, "reason": "Reason one."}],
+            {"payment_id": "P001", "importer_tin": "000000001", "amount_usd": 60000.0, "risk_score": 0.9, "rank": 1, "reason": "Reason one."},
+            {"payment_id": "P004", "importer_tin": "000000001", "amount_usd": 7000.0, "risk_score": 0.4, "rank": 3, "reason": "Reason four."}],
         "flags": [
             {"payment_id": "P001", "flag_type": "no_arrival", "days_since_payment": 325, "detail": "x"},
             {"payment_id": "P002", "flag_type": "undervalued", "days_since_payment": 325,
@@ -124,15 +126,55 @@ def test_groups_are_listed_first_and_open_on_their_own_page(folder, monkeypatch)
     page = click(open_page(folder, monkeypatch), "tab_off_companies")
     assert "2 companies are linked in 1 group<" in text(page) and "1 Main St" in text(page)
     page = click(page, "row_group_1_button")
-    assert "2 of the 2 payments made by these companies are flagged, worth USD&nbsp;360,000" in text(page)
+    assert "2 of the 3 payments made by these companies are flagged, worth USD&nbsp;360,000" in text(page)
     assert page.button(key="back").label == "Back to all groups"
     assert "Largest amount to check first" in text(click(page, "back"))
 
 
 def test_group_opened_from_an_alert_goes_back_to_it(folder, monkeypatch):
     page = click(click(open_page(folder, monkeypatch), "row_P001_button"), "to_group")
-    assert "Group 1 of 1" in text(page) and page.button(key="back").label == "Back to the alert"
+    assert "Group 1 of 1" in text(page) and page.button(key="back").label == "Back to the payment"
     assert "Reason one." in text(click(page, "back"))
+
+
+def test_payment_to_watch_is_only_on_the_watch_list(folder, monkeypatch):
+    page = open_page(folder, monkeypatch)
+    assert "USD 360,000 in payments" in text(page) and "USD 7,000" not in text(page)
+    page = click(page, "tab_off_watch")
+    shown = text(page)
+    assert "1 payment to keep an eye on" in shown and "Showing 1 of 1 payment<" in shown
+    assert "61 days so far" in shown and "USD 7,000" in shown and "USD 60,000" not in shown
+
+
+def test_payment_to_watch_opens_and_returns_to_the_watch_list(folder, monkeypatch):
+    page = click(click(open_page(folder, monkeypatch), "tab_off_watch"), "row_P004_button")
+    shown = text(page)
+    assert "<h1>USD 7,000 paid, nothing arrived in 61 days so far</h1>" in shown and "Payment 1 of 1" in shown
+    assert "Why to watch it" in shown and "Reason four." in shown and "Why it was flagged" not in shown
+    assert "out of 1" not in shown
+    assert page.button(key="tab_on_watch")
+    page = click(click(page, "to_group"), "back")
+    assert "Reason four." in text(page)
+    assert "Showing 1 of 1 payment<" in text(click(page, "back"))
+
+
+def test_empty_watch_list_says_so(folder, monkeypatch):
+    alerts = pd.read_csv(folder / "alerts.csv", dtype=str)
+    alerts[alerts["payment_id"] != "P004"].to_csv(folder / "alerts.csv", index=False)
+    shown = text(click(open_page(folder, monkeypatch), "tab_off_watch"))
+    assert "No payments to keep an eye on" in shown and "Nothing to watch" in shown
+
+
+def test_risk_is_a_word_in_the_list_and_has_its_score_on_the_page(folder, monkeypatch):
+    page = open_page(folder, monkeypatch)
+    assert "<span>High</span>" in text(page) and "<span>Medium</span>" in text(page) and "<span>0.9" not in text(page)
+    assert "High risk (0.90 out of 1)" in text(click(page, "row_P001_button"))
+
+
+def test_risk_text_never_rounds_up_to_a_higher_level_or_to_1():
+    assert app.risk_text(0.9968) == "High risk (0.99 out of 1)"
+    assert app.risk_text(0.7999) == "Medium risk (0.79 out of 1)"
+    assert app.risk_text(0.29) == "Low risk (0.29 out of 1)"
 
 
 def test_text_from_the_data_is_escaped(folder, monkeypatch):

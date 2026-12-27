@@ -2,8 +2,9 @@
 
 1. Alerts: which payment should I look at first?
 2. One alert: what is wrong with this payment?
-3. Linked companies: which groups of companies are connected?
-4. One group: what do these companies share?
+3. Watch list: which payments have no flag yet, but look risky while we wait for the goods?
+4. Linked companies: which groups of companies are connected?
+5. One group: what do these companies share?
 
 Where goods did arrive, an alert's page shows two bars: money sent on top, goods below. Orange marks
 the part that does not match. It means "check this", never "this is fraud".
@@ -25,9 +26,9 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from explain import join_words, link_words, long_date, read_detail, read_table, shorten, to_number, usd
+from explain import (SNAPSHOT_DATE, days_waiting, join_words, link_words, long_date, read_detail, read_table, risk_level,
+                     shorten, to_number, usd)
 
-SNAPSHOT_DATE = "2026-12-01"  # all waiting times are counted to this date (CLAUDE.md section 2)
 FIRST_ALERTS, MORE_ALERTS = 5, 10  # a short list first, so it is clear where to start
 
 HARBOUR, SLATE, TIDE, SAFFRON, PALE, LINE = "#0E3A44", "#4B636A", "#1F7383", "#F4A408", "#FFF1D1", "#D3DFE1"
@@ -72,7 +73,10 @@ def needed_files(input_folder, output_folder):
 
 @st.cache_data(show_spinner=False)
 def build_alerts(_tables, file_times):
-    """Return one dictionary per alert, highest risk first, with its company name and flags."""
+    """Return one dictionary per row of alerts.csv, highest risk first, with its company name and flags.
+
+    A payment on the watch list has no flags.
+    """
     payments = _tables["payments"].set_index("payment_id").to_dict("index")
     names = dict(zip(_tables["companies"]["tin"], _tables["companies"]["company_name"]))
     flags = {key: rows.to_dict("records") for key, rows in _tables["flags"].groupby("payment_id")}
@@ -87,6 +91,11 @@ def build_alerts(_tables, file_times):
 def sentence_html(text):
     """Escape text for the page, and keep each amount on one line."""
     return escape(text).replace("USD ", "USD&nbsp;")
+
+
+def risk_text(score):
+    """0.9968 becomes 'High risk (0.99 out of 1)'. Rounded down, so it never shows 1.00 or a higher level."""
+    return f"{risk_level(score)} risk ({int(score * 100 + 1e-9) / 100:.2f} out of 1)"
 
 
 def in_words(amount):
@@ -149,17 +158,20 @@ def row_button(key, html, label, **changes):
         st.button(label, key=f"{key}_button", on_click=go_to, kwargs=changes)
 
 
-def header(alerts, tables, groups, preview):
-    """The dark band: navigation on every page, and one headline on the two list pages."""
+def header(alerts, watched, tables, groups, preview):
+    """The dark band: navigation on every page, and one headline on the three list pages."""
     page = st.session_state.page
     with st.container(key="header"):
-        brand, alerts_tab, companies_tab, note = st.columns([2.2, 1, 1.7, 4], vertical_alignment="center")
-        brand.html(f'<div class="brand">{svg_image(LOGO, 34, 34)}<span>TradeGuard</span></div>')
-        for column, name, label in [(alerts_tab, "alerts", "Alerts"), (companies_tab, "companies", "Linked companies")]:
-            state = "on" if name == {"alert": "alerts", "group": "companies"}.get(page, page) else "off"
-            column.button(label, key=f"tab_{state}_{name}", on_click=go_to, kwargs={"page": name}, width="stretch")
+        opened_from = "watch" if st.session_state.alert in {item["payment_id"] for item in watched} else "alerts"
+        here = {"alert": opened_from, "group": "companies"}.get(page, page)
         warning = "<b>Preview with stand-in data. Don't use these numbers.</b>" if preview else ""
-        note.html(f'<div class="note">{warning}Synthetic data, up to {long_date(SNAPSHOT_DATE)}</div>')
+        with st.container(key="top", horizontal=True, vertical_alignment="center"):
+            st.html(f'<div class="brand">{svg_image(LOGO, 34, 34)}<span>TradeGuard</span></div>', width="content")
+            with st.container(key="tabs", horizontal=True, width="content"):
+                for name, label in [("alerts", "Alerts"), ("watch", "Watch list"), ("companies", "Linked companies")]:
+                    state = "on" if name == here else "off"
+                    st.button(label, key=f"tab_{state}_{name}", on_click=go_to, kwargs={"page": name})
+            st.html(f'<div class="note">{warning}Synthetic data, up to {long_date(SNAPSHOT_DATE)}</div>', width="content")
 
         if page == "companies":
             companies = sum(len(group["tins"]) for group in groups)
@@ -167,6 +179,10 @@ def header(alerts, tables, groups, preview):
             st.html(f"<h1>{companies} companies are linked in {len(groups)} {word}</h1>"
                     '<p class="lead">Each group shares an address, a director, a bank account or a former name. '
                     "Open a group to see how.</p>")
+        if page == "watch":
+            word = "payment" if len(watched) == 1 else "payments"
+            st.html(f"<h1>{len(watched) or 'No'} {word} to keep an eye on</h1>"
+                    '<p class="lead">Nothing has arrived yet, and there is still time for it to.</p>')
         if page == "alerts":
             paid = tables["payments"]["amount_usd"].sum()
             to_check = sum(alert["amount_usd"] for alert in alerts)
@@ -198,19 +214,39 @@ def headline(flag):
     return "Different goods arrived"
 
 
-def movement(back, back_to, what, order, current):
+def movement(back, back_to, what, order, current, name=""):
     """The row above an open alert or group: back, where you are, previous and next."""
     here = order.index(current) if current in order else 0
     with st.container(key="moves", horizontal=True, gap="small", vertical_alignment="center"):
         st.button(back, key="back", on_click=go_to, kwargs={"page": back_to})
-        st.html(f'<p class="place">{what.capitalize()} {here + 1:,} of {len(order):,}</p>')
+        st.html(f'<p class="place">{name or what.capitalize()} {here + 1:,} of {len(order):,}</p>')
         st.button("Previous", key="previous", disabled=here == 0, on_click=go_to,
                   kwargs={what: order[max(here - 1, 0)]})
         st.button("Next", key="next", disabled=here == len(order) - 1, on_click=go_to,
                   kwargs={what: order[min(here + 1, len(order) - 1)]})
 
 
-# ---------- Screen 1: which alert should I look at? ----------
+# ---------- The lists: which payment should I look at? ----------
+
+def payment_rows(items, first_column, first_text, limit_name):
+    """The table of payments: one clickable row each, and a button for more."""
+    limit = st.session_state[limit_name]
+    st.html(f'<div class="row heads"><span>{first_column}</span><span>Company</span><span>Amount paid</span><span>Risk</span></div>')
+    for item in items[:limit]:
+        row_button(
+            f"row_{item['payment_id']}",
+            f'<div class="row"><b>{escape(first_text(item))}</b><span>{escape(item["company"])}</span>'
+            f'<b>{usd(item["amount_usd"])}</b><span>{risk_level(item["risk_score"])}</span></div>',
+            f"Open {item['company']}, payment {item['payment_id']}", page="alert", alert=item["payment_id"])
+    if len(items) > limit:
+        st.button(f"Show {min(MORE_ALERTS, len(items) - limit)} more", key="more",
+                  on_click=go_to, kwargs={limit_name: limit + MORE_ALERTS})
+
+
+def problem_text(alert):
+    more = len(alert["flags"]) - 1
+    return headline(main_flag(alert)) + (f", and {more} more {'problem' if more == 1 else 'problems'}" if more else "")
+
 
 def filter_alerts(alerts):
     kind, least = st.session_state.kind, AMOUNTS[st.session_state.amount]
@@ -253,21 +289,23 @@ def alerts_page(alerts):
                 st.html('<div class="empty"><b>No alerts match these filters</b><p>Try a lower amount or another problem.</p></div>')
                 st.button("Clear filters", key="clear", type="primary", on_click=clear_filters)
                 return
-            st.html('<div class="row heads"><span>Problem</span><span>Company</span><span>Amount paid</span><span>Risk (0 to 1)</span></div>')
-            for alert in shown[:limit]:
-                more = len(alert["flags"]) - 1
-                extra = f", and {more} more {'problem' if more == 1 else 'problems'}" if more else ""
-                row_button(
-                    f"row_{alert['payment_id']}",
-                    f'<div class="row"><b>{escape(headline(main_flag(alert)))}{extra}</b><span>{escape(alert["company"])}</span>'
-                    f'<b>{usd(alert["amount_usd"])}</b><span>{alert["risk_score"]:.3f}</span></div>',
-                    f"Open {alert['company']}, payment {alert['payment_id']}", page="alert", alert=alert["payment_id"])
-            if len(shown) > limit:
-                st.button(f"Show {min(MORE_ALERTS, len(shown) - limit)} more", key="more",
-                          on_click=go_to, kwargs={"limit": limit + MORE_ALERTS})
+            payment_rows(shown, "Problem", problem_text, "limit")
 
 
-# ---------- Screen 2: what is wrong with this payment? ----------
+def watch_page(watched):
+    """Payments with no flag yet, listed the same way as the alerts."""
+    with st.container(key="body"), st.container(key="panel"):
+        if not watched:
+            st.html('<div class="empty"><b>Nothing to watch</b><p>Every medium or high risk payment that is still '
+                    "waiting for goods is already an alert.</p></div>")
+            return
+        total = "1 payment" if len(watched) == 1 else f"{len(watched):,} payments"
+        with st.container(key="list_head"):
+            st.html(f"<h2>Highest risk first</h2><p>Showing {min(st.session_state.watch_limit, len(watched))} of {total}</p>")
+        payment_rows(watched, "Waiting for goods", lambda item: f"{days_waiting(item['payment_date']):,} days so far", "watch_limit")
+
+
+# ---------- One payment: what is wrong with it, or why watch it? ----------
 
 def big_bars(alert, flag, goods):
     """The two bars at full width, with what each one stands for."""
@@ -327,32 +365,44 @@ def comparison(alert, goods):
     return f'<div class="parts">{note}</div><div class="scroll"><table style="min-width:{width}px">{head}<tbody>{body}</tbody></table></div>'
 
 
-def alert_page(alerts, tables, groups):
-    alert = next(alert for alert in alerts if alert["payment_id"] == st.session_state.alert)
+def alert_page(alerts, watched, tables, groups):
+    """One payment. The page is the same for the watch list, where there are no flags to show."""
+    alert = next(alert for alert in alerts + watched if alert["payment_id"] == st.session_state.alert)
     matches = tables["matches"]
     goods = matches[matches["payment_id"] == alert["payment_id"]].merge(
         tables["declarations"], on="cusdec_id").sort_values("arrival_date").to_dict("records")
     group = next((group for group in groups if alert["importer_tin"] in group["tins"]), None)
 
     with st.container(key="body"):
-        order = [item["payment_id"] for item in filter_alerts(alerts)]
-        movement("Back to all alerts", "alerts", "alert", order, alert["payment_id"])
+        if alert["flags"]:
+            order = [item["payment_id"] for item in filter_alerts(alerts)]
+            movement("Back to all alerts", "alerts", "alert", order, alert["payment_id"])
+        else:
+            order = [item["payment_id"] for item in watched]
+            movement("Back to the watch list", "watch", "alert", order, alert["payment_id"], name="Payment")
         with st.container(key="detail"):
-            first = main_flag(alert)
-            others = [alert["flags"][kind] for kind in FLAG_NAMES
-                      if kind in alert["flags"] and kind != first["flag_type"]]
-            title = headline(first)
-            if first["flag_type"] == "no_arrival":  # no bars here, so the amount goes in the title
-                title = f"{usd(alert['amount_usd'])} paid, {title[0].lower()}{title[1:]}"
-            html = (f'<p class="quiet">{escape(alert["company"])}, payment {escape(alert["payment_id"])}</p>'
-                    f"<h1>{escape(title)}</h1>{big_bars(alert, first, goods)}")
-            for flag in others:
-                html += f"<h2>{escape(headline(flag))}</h2>{big_bars(alert, flag, goods)}"
-            st.html(html)
+            company = f'<p class="quiet">{escape(alert["company"])}, payment {escape(alert["payment_id"])}</p>'
+            if alert["flags"]:
+                heading = "Why it was flagged"
+                first = main_flag(alert)
+                others = [alert["flags"][kind] for kind in FLAG_NAMES
+                          if kind in alert["flags"] and kind != first["flag_type"]]
+                title = headline(first)
+                if first["flag_type"] == "no_arrival":  # no bars here, so the amount goes in the title
+                    title = f"{usd(alert['amount_usd'])} paid, {title[0].lower()}{title[1:]}"
+                html = f"{company}<h1>{escape(title)}</h1>{big_bars(alert, first, goods)}"
+                for flag in others:
+                    html += f"<h2>{escape(headline(flag))}</h2>{big_bars(alert, flag, goods)}"
+                st.html(html)
+            else:
+                heading = "Why to watch it"
+                days = days_waiting(alert["payment_date"])
+                st.html(f"{company}<h1>{usd(alert['amount_usd'])} paid, nothing arrived in {days:,} days so far</h1>")
 
-            why = (f'<h2>Why it was flagged</h2><p class="reason">{sentence_html(alert["reason"])}</p>'
-                   f'<p class="quiet">Risk score {alert["risk_score"]:.3f} out of 1. '
-                   "This is a reason to check, not proof of fraud.</p>")
+            why = f'<h2>{heading}</h2><p class="reason">{sentence_html(alert["reason"])}</p>'
+            if alert["flags"]:
+                why += (f'<p class="quiet">{risk_text(alert["risk_score"])}. '
+                        "This is a reason to check, not proof of fraud.</p>")
             if group:
                 left, right = st.columns([2.6, 1], gap="large")
                 left.html(why)
@@ -372,7 +422,7 @@ def alert_page(alerts, tables, groups):
 def build_groups(_tables, file_times):
     """Return the groups of linked companies from company_links.csv, largest flagged amount first."""
     payments = _tables["payments"]
-    flagged = payments["payment_id"].isin(_tables["alerts"]["payment_id"])
+    flagged = payments["payment_id"].isin(_tables["flags"]["payment_id"])
     paid = payments.groupby("importer_tin")["amount_usd"].agg(["sum", "size"])
     to_check = payments[flagged].groupby("importer_tin")["amount_usd"].agg(["sum", "size"])
     companies = _tables["companies"].set_index("tin").to_dict("index")
@@ -466,7 +516,7 @@ def companies_page(groups):
 def group_page(groups):
     group = next(group for group in groups if group["id"] == st.session_state.group)
     with st.container(key="body"):
-        back = ("Back to the alert", "alert") if st.session_state.from_alert else ("Back to all groups", "companies")
+        back = ("Back to the payment", "alert") if st.session_state.from_alert else ("Back to all groups", "companies")
         movement(*back, "group", [group["id"] for group in groups], group["id"])
         with st.container(key="detail"):
             text = (f"{group['alerts']} of the {group['payments']} payments made by these companies are flagged, "
@@ -504,8 +554,14 @@ CSS = f"""<style>
 .note {{text-align:right;font-size:14px;color:#C5DADD !important}}
 .note b {{display:block;color:{SAFFRON} !important}}
 .lead {{font-size:18px;color:#C5DADD !important}}
-.st-key-header button {{min-height:44px;border-radius:4px;border:0;background:transparent;white-space:nowrap}}
-.st-key-header button:hover, .st-key-header [class*="st-key-tab_on"] button {{background:#285660}}
+.st-key-top {{gap:12px 36px}}
+.st-key-top > :last-child {{margin-left:auto}}
+.st-key-tabs {{gap:6px}}
+.st-key-header .st-key-tabs .stButton button {{min-height:40px;padding:0 16px;border-radius:8px;border:0;background:transparent;white-space:nowrap}}
+.st-key-tabs button * {{font-weight:550}}
+.st-key-header .st-key-tabs .stButton button:hover {{background:#285660}}
+.st-key-header .st-key-tabs [class*="st-key-tab_on"] .stButton button {{background:#EDF3F3}}
+.st-key-tabs [class*="st-key-tab_on"] button * {{color:{HARBOUR}}}
 .split {{display:flex;gap:6px;padding-top:20px}}
 .split i {{display:block;height:16px;background:#EDF3F3}}
 .split span {{display:block;padding-top:6px;font-size:15px;white-space:nowrap}}
@@ -598,7 +654,7 @@ def main():
     st.set_page_config(page_title="TradeGuard", layout="wide")
     st.html(CSS)
     defaults = {"page": "alerts", "kind": "all", "amount": "Any amount", "limit": FIRST_ALERTS,
-                "alert": None, "group": None, "from_alert": False}
+                "watch_limit": FIRST_ALERTS, "alert": None, "group": None, "from_alert": False}
     for name, value in defaults.items():
         st.session_state.setdefault(name, value)
 
@@ -614,20 +670,24 @@ def main():
 
     file_times = tuple(file.stat().st_mtime_ns for file in files)
     tables = load_tables(args.input, args.outputs, file_times)
-    alerts, groups = build_alerts(tables, file_times), build_groups(tables, file_times)
-    if st.session_state.alert not in {alert["payment_id"] for alert in alerts}:
+    explained, groups = build_alerts(tables, file_times), build_groups(tables, file_times)
+    alerts = [item for item in explained if item["flags"]]
+    watched = [item for item in explained if not item["flags"]]
+    if st.session_state.alert not in {item["payment_id"] for item in explained}:
         st.session_state.alert = None  # the data changed while the page was open
         if st.session_state.page == "alert" or st.session_state.from_alert:
             go_to(page="alerts", from_alert=False)
     if st.session_state.page == "group" and st.session_state.group not in {group["id"] for group in groups}:
         st.session_state.page = "companies"
-    header(alerts, tables, groups, args.preview)
+    header(alerts, watched, tables, groups, args.preview)
     if st.session_state.page == "companies":
         companies_page(groups)
     elif st.session_state.page == "group":
         group_page(groups)
     elif st.session_state.page == "alert":
-        alert_page(alerts, tables, groups)
+        alert_page(alerts, watched, tables, groups)
+    elif st.session_state.page == "watch":
+        watch_page(watched)
     else:
         alerts_page(alerts)
     # Start each new screen at the top, not where the last one was scrolled to.
