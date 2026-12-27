@@ -10,6 +10,7 @@ Flags for matched payments:
 A payment can have several flags, one row each.
 
 Run from the repo root, after match.py:  python src/flags.py --input samples
+With --llm, a language model writes the note on wrong_goods flags (see llm_check.py).
 """
 
 import argparse
@@ -76,7 +77,7 @@ def check_undervalued(paid, declared, count):
 
 
 def check_wrong_goods(goods):
-    """Return the detail text, or None.
+    """Return None, or the detail text, the rapidfuzz note ("" if none) and the goods for the LLM.
 
     goods holds one payment's matched declarations, of which at least one differs.
     """
@@ -92,9 +93,23 @@ def check_wrong_goods(goods):
         f"but declared HS {row['hs_code_dec']} ({row['goods_description_dec'] or 'no description'}); "
         f"{len(wrong)} of {len(goods)} declaration(s) differ"
     )
+    note = ""
     if pd.notna(row["similarity"]) and row["similarity"] >= SIMILAR_DESCRIPTION:
-        detail += "; description matches: possible typo or misclassification"
-    return detail
+        note = "description matches: possible typo or misclassification"
+    pair = (row["hs_code_pay"], row["goods_description_pay"], row["hs_code_dec"], row["goods_description_dec"])
+    return detail, note, pair
+
+
+def add_notes(wrong_goods, get_ai_notes=None):
+    """Return {payment_id: detail text with its note}. An AI note replaces the rapidfuzz note."""
+    ai_notes = {}
+    if get_ai_notes:
+        ai_notes = get_ai_notes({payment_id: pair for payment_id, (_, _, pair) in wrong_goods.items()})
+    details = {}
+    for payment_id, (detail, note, _) in wrong_goods.items():
+        note = ai_notes.get(payment_id, note)
+        details[payment_id] = f"{detail}; {note}" if note else detail
+    return details
 
 
 def check_overpriced(paid, declared, weight, high):
@@ -158,8 +173,11 @@ def days_to_snapshot(payment_date):
     return (pd.Timestamp(SNAPSHOT_DATE) - pd.Timestamp(payment_date)).days
 
 
-def find_flags(payments, declarations, matches, reference_prices):
-    """Return the flags table: one row per payment and flag."""
+def find_flags(payments, declarations, matches, reference_prices, get_ai_notes=None):
+    """Return the flags table: one row per payment and flag.
+
+    get_ai_notes is only given with --llm: a function from {payment_id: pair} to {payment_id: note}.
+    """
     highs = dict(zip(reference_prices["hs_code"], reference_prices["high_usd_per_kg"]))
     # Every row in matches is an accepted match, whatever its match_score.
     matched = matches[["payment_id", "cusdec_id"]].merge(payments, on="payment_id").merge(
@@ -179,6 +197,9 @@ def find_flags(payments, declarations, matches, reference_prices):
     mismatched = matched[matched["payment_id"].isin(matched.loc[matched["differs"], "payment_id"])]
     wrong_goods = {payment_id: check_wrong_goods(goods)
                    for payment_id, goods in mismatched.groupby("payment_id")}
+    # Which payments are flagged is settled here, before any AI note is asked for.
+    wrong_goods = add_notes({payment_id: found for payment_id, found in wrong_goods.items() if found},
+                            get_ai_notes)
 
     # Add up all declarations of each payment. A blank value or weight makes the
     # total unknown (NaN), which raises no flag.
@@ -229,6 +250,9 @@ def main():
     parser = argparse.ArgumentParser(description="Flag payments whose goods never arrived or look wrong")
     parser.add_argument("--input", default="data", help="folder with the input CSVs")
     parser.add_argument("--outputs", default="outputs", help="folder with matches.csv, and for flags.csv")
+    parser.add_argument("--llm", action="store_true",
+                        help="let a language model write the note on wrong_goods flags; sends goods "
+                             "descriptions and HS codes to Groq, so never use it on real records without permission")
     args = parser.parse_args()
 
     input_folder, output_folder = Path(args.input), Path(args.outputs)
@@ -237,7 +261,13 @@ def main():
     reference_prices = read_table(input_folder / "reference_prices.csv", ["high_usd_per_kg"])
     matches = read_table(output_folder / "matches.csv")
 
-    flags = find_flags(payments, declarations, matches, reference_prices)
+    get_ai_notes = None
+    if args.llm:
+        import llm_check  # only here, so a normal run never touches it
+
+        def get_ai_notes(pairs):
+            return llm_check.find_notes(pairs, output_folder / "llm_cache.json")
+    flags = find_flags(payments, declarations, matches, reference_prices, get_ai_notes)
     flags.to_csv(output_folder / "flags.csv", index=False, encoding="utf-8")
 
     print(f"Payments flagged: {flags['payment_id'].nunique()} of {len(payments)}")

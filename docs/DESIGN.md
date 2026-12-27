@@ -66,6 +66,11 @@ Each step is a separate Python file with fixed CSV inputs and outputs (see `CLAU
 - **Flags:** `no_arrival`: a payment with no row in `matches.csv` is flagged when its age on the snapshot date is more than 30 days (paid on arrival, all goods), 365 days (advance, machinery) or 90 days (advance, everything else). Machinery means HS chapter 84 except 8415 (air conditioners), 8418 (fridges), 8450 (washing machines) and 8471 (computers), which use 90 days. Payments within the cutoff get no row. The cutoffs are team choices, not legal limits, though the 365-day machinery cutoff was chosen to equal the usual legal limit; `undervalued` when declared value is far below the amount paid; `wrong_goods` when the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value; `overpriced` when paid USD per kg is above the reference high.
   - `wrong_goods`: Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
   - `wrong_goods`: Known limit: goods misdescribed under the correct HS code are not flagged.
+  - `wrong_goods`, optional LLM note (`--llm`, off by default): an LLM (`openai/gpt-oss-120b` on Groq) compares the paid and declared descriptions of payments already flagged, and writes an AI note: "possible typo or misclassification", "descriptions differ" or "unclear", with a short reason. It never adds or removes a flag. Without a key, internet, quota or a valid answer, the rapidfuzz note is used.
+    - Hidden instructions in a description are handled in three ways: the prompt says to ignore them, descriptions that look like instructions are not sent, and a reply that gets either of two check pairs wrong is thrown away.
+    - Why: rapidfuzz compares spelling, so it misses the same goods in other words, such as an official HS description against a trade name.
+    - Test results: on two generated sets of 5,000 payments with trade-style wording and one-digit HS typos added, using only payments flagged `wrong_goods`, it labelled 170 of 193 typos (88%) and 286 of 291 planted wrong goods (98%) correctly. The rapidfuzz note labelled 0 and 291. On 113 separate description pairs the LLM got 112 right, rapidfuzz 63. These figures are for the current prompt (version 2), with all defences against hidden instructions on; they threw away none of the 47 replies in the payment test. The first, less strict prompt got 175 typos, 285 wrong goods and 111 pairs right; repeating its 113 pairs changed 1 answer. We wrote the pairs, the trade wording and the typos ourselves, so these results are likely optimistic and say nothing about real records.
+    - Known limits: about 12% of typos were missed, and about 2% of the planted wrong goods were called a typo, all closely related goods, so the note is a hint and never a reason to drop a flag; answers can change slightly between runs, so they are saved; no defence against hidden instructions is complete, so a cleverly written description could still influence a note, but not a flag.
 - **Network:** a graph of companies, built with NetworkX.
   - Links: two companies are linked if they share a bank account or a previous name, or if one's previous name is the other's current name. An address and a director link them only when both are shared; one of these alone is not enough, because unrelated firms share buildings and unrelated people share names.
   - Clusters: connected groups of linked companies. Address-and-director links are dropped from a cluster where they would join two groups that each have at least 3 companies linked by accounts or names. Every company gets a row; an unlinked one has a blank `cluster_id` and `link_reasons`, size 1 and count 0. Several `link_reasons`, directors or previous names in one field are separated by `;`.
@@ -94,6 +99,7 @@ Synthetic, because real records are confidential. Sizes, planted cases, snapshot
 - Decision support for investigators, never an automatic accusation; every alert shows its reasons.
 - Synthetic data cannot capture every real fraud pattern; fraudsters adapt.
 - Deployment needs Customs or the Central Bank, who hold the real data.
+- The optional LLM note sends goods descriptions and HS codes to an outside company (Groq); names, TINs and amounts are never sent. With real records this needs permission from the data owner first, or a model run on their own computers. Every AI note is marked as one, and it never decides a flag.
 - Based on publicly available information; government agencies may have internal tools we cannot see.
 
 ## 11. Deliverables
@@ -127,6 +133,7 @@ Synthetic, because real records are confidential. Sizes, planted cases, snapshot
 | Schema not agreed tonight | Role 1 decides at 11 pm; `CLAUDE.md` schema is the default |
 | Full dataset late | Continue on samples; evaluate on whatever exists at 6 pm |
 | Embedding matching slow or weak | Fuzzy matching only |
+| LLM note unavailable (no key, internet or quota) | The rapidfuzz note is used automatically |
 | Dashboard not connected by 8 pm | Notebook output plus static screenshots |
 | Paper over 5 pages | Cut sections 2 and 7 first |
 

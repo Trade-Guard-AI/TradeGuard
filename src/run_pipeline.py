@@ -6,9 +6,12 @@ Each module runs as its own process with the same --input and --outputs folders.
 - With --generate N, new data for N payments is written to data/ first, replacing what is there.
   generate_data.py also writes a note on the prices and seed to docs/data_sources/data.txt.
   It uses illustrative demo prices unless the three BACI files are given (see docs/DATA.md).
+- With --llm, flags.py asks a language model for the note on wrong_goods flags (see llm_check.py).
+  Off by default. It never changes which payments are flagged.
 
 Run from the repo root:
   python src/run_pipeline.py --input samples
+  python src/run_pipeline.py --input samples --llm
   python src/run_pipeline.py --generate 5000 --seed 42
   python src/run_pipeline.py --generate 5000 --baci TRADE.csv --countries COUNTRIES.csv --products PRODUCTS.csv
 """
@@ -66,14 +69,14 @@ def check_output(path, expected):
         return sum(1 for _ in rows)
 
 
-def run_step(script, outputs, input_folder, output_folder):
+def run_step(script, outputs, input_folder, output_folder, options=()):
     """Run one module and check every file it writes.
 
     Returns the row count of each file; raises ValueError on failure.
     """
     before = {name: modified_time(output_folder / name) for name in outputs}
     command = [sys.executable, str(SRC / script),
-               "--input", str(input_folder), "--outputs", str(output_folder)]
+               "--input", str(input_folder), "--outputs", str(output_folder), *options]
     exit_code = subprocess.run(command).returncode
     if exit_code != 0:
         raise ValueError(f"{script} failed with exit code {exit_code}; see its error above")
@@ -107,8 +110,8 @@ def generate_data(payments, seed, baci_files):
     return prices
 
 
-def run_pipeline(input_folder, output_folder):
-    """Run every step in order. Returns True unless a module failed."""
+def run_pipeline(input_folder, output_folder, llm=False):
+    """Run every step in order. Returns True unless a module failed. llm is passed to flags.py only."""
     summary = []
     written = set()
     modules_run = 0
@@ -122,7 +125,8 @@ def run_pipeline(input_folder, output_folder):
             result = f"SKIPPED: needs {', '.join(not_written)}, not written in this run"
         else:
             try:
-                counts = run_step(script, outputs, input_folder, output_folder)
+                options = ["--llm"] if llm and script == "flags.py" else []
+                counts = run_step(script, outputs, input_folder, output_folder, options)
                 written.update(outputs)
                 modules_run += 1
                 files = "; ".join(f"{name}, {rows} rows" for name, rows in counts.items())
@@ -160,6 +164,9 @@ def read_arguments():
     parser.add_argument("--baci", type=Path, help="with --generate: annual BACI trade CSV, for real prices")
     parser.add_argument("--countries", type=Path, help="with --baci: BACI country-code CSV")
     parser.add_argument("--products", type=Path, help="with --baci: BACI product-code CSV")
+    parser.add_argument("--llm", action="store_true",
+                        help="let a language model write the note on wrong_goods flags; sends goods "
+                             "descriptions and HS codes to Groq, so never use it on real records without permission")
     args = parser.parse_args()
 
     # Stop on a wrong combination instead of silently ignoring an option.
@@ -192,7 +199,7 @@ def main():
         except ValueError as error:
             print(f"ERROR: {error}\nThe pipeline did not run.", flush=True)
             sys.exit(1)
-    succeeded = run_pipeline(Path(args.input), Path(args.outputs))
+    succeeded = run_pipeline(Path(args.input), Path(args.outputs), args.llm)
     if prices:
         print(f"Prices used: {prices}")
     if not succeeded:

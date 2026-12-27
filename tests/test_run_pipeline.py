@@ -227,3 +227,25 @@ def test_real_generator_accepts_our_options(generate, folders, tmp_path):
         assert len(list(csv.DictReader(file))) == 20
     for name in ["declarations", "companies", "reference_prices", "labels"]:
         assert (tmp_path / "data" / f"{name}.csv").exists()
+
+
+# --- --llm ---
+
+# A fake flags.py that also records the options it was given.
+RECORD_OPTIONS = """
+import sys
+from pathlib import Path
+Path(__file__).with_name("options.txt").write_text(" ".join(sys.argv[1:]))
+sys.argv = [option for option in sys.argv if option != "--llm"]
+"""
+
+
+@pytest.mark.parametrize("llm", [False, True])
+def test_llm_is_passed_to_flags_only(folders, monkeypatch, capsys, llm):
+    src, _ = folders
+    fake_flags = src / "flags.py"
+    fake_flags.write_text(RECORD_OPTIONS + fake_flags.read_text())
+    monkeypatch.setattr(sys, "argv", sys.argv + ["--llm"] * llm)
+    run_pipeline.main()  # every other fake module would fail on an unknown option
+    assert ("--llm" in (src / "options.txt").read_text().split()) == llm
+    assert "6 of 6 modules ran." in capsys.readouterr().out

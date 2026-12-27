@@ -87,11 +87,13 @@ tradeguard/
   docs/CONCEPT_PAPER.md  # concept paper; each role writes its own section
   README.md              # setup, run commands, who owns which file
   requirements.txt
-  .gitignore             # ignores data/*.csv, outputs/*.csv, __pycache__/, .venv/
+  .env.example           # copy to .env and add a Groq key; only needed for --llm
+  .gitignore             # ignores .env, data/*.csv, outputs/*.csv, outputs/llm_cache.json, __pycache__/, .venv/
   src/
     generate_data.py     # Role 2
     match.py             # Role 1
     flags.py             # Role 4
+    llm_check.py         # Role 4; used by flags.py only with --llm
     network.py           # Role 4
     rank.py              # Role 3
     evaluate.py          # Role 3
@@ -147,6 +149,16 @@ Reads: payments, declarations, matches, reference_prices. Writes: `outputs/flags
 - [x] `detail` text includes the numbers behind the flag
 
 Done when: each flag type fires on its planted cases in the sample.
+
+### `src/llm_check.py` (Role 4)
+Optional and off by default. Used only by `flags.py --llm`, or `run_pipeline.py --llm`, which passes it on.
+- [x] What it does: for payments already flagged `wrong_goods`, an LLM (`openai/gpt-oss-120b` on Groq) compares the paid and declared descriptions. Its answer replaces the rapidfuzz note in `detail`: `AI note: possible typo or misclassification`, `descriptions differ` or `unclear`, with a short reason in brackets. It never adds or removes a flag. Anyone showing `detail` must keep the words "AI note".
+- [x] What it sends: only goods descriptions and HS codes. **Never use `--llm` on real bank or customs records without permission from the data owner, because the descriptions go to an outside company.**
+- [x] Setup: copy `.env.example` to `.env` and add your own key. Never commit `.env`. Answers are saved in `outputs/llm_cache.json`, so nothing is sent twice. A set of 5,000 payments needs about 25 requests of the 100 allowed each day.
+- [x] If the key, internet, daily limit or a valid answer is missing, the rapidfuzz note is used, one warning is printed and the pipeline carries on.
+- [x] Hidden instructions: with the first prompt, a test description telling the LLM what to answer changed every answer in its request. Now the prompt says to ignore such text, descriptions that look like instructions are not sent, and each request has two check pairs with known answers; if either is wrong, the whole reply is thrown away. With the new prompt, five test attacks changed nothing. Change `PROMPT_VERSION` whenever the prompt changes.
+- Test results: on two generated sets of 5,000 payments with trade-style wording and one-digit HS typos added, using only payments flagged `wrong_goods`, it labelled 170 of 193 typos (88%) and 286 of 291 planted wrong goods (98%) correctly. The rapidfuzz note labelled 0 and 291. On 113 separate description pairs the LLM got 112 right, rapidfuzz 63. These figures are for the current prompt (version 2), with all defences against hidden instructions on; they threw away none of the 47 replies in the payment test. The first, less strict prompt got 175 typos, 285 wrong goods and 111 pairs right; repeating its 113 pairs changed 1 answer. We wrote the pairs, the trade wording and the typos ourselves, so these results are likely optimistic and say nothing about real records.
+- Known limits: about 12% of typos were missed, and about 2% of the planted wrong goods were called a typo, all closely related goods, so the note is a hint and never a reason to drop a flag; answers can change slightly between runs, so they are saved; no defence against hidden instructions is complete, so a cleverly written description could still influence a note, but not a flag. The generated data has no trade-style wording or HS typos yet, so there the note adds little.
 
 ### `src/network.py` (Role 4)
 Reads: companies, payments, flags. Writes: `outputs/company_links.csv`.
@@ -208,12 +220,12 @@ Done when: `python src/run_pipeline.py --input samples` finishes without errors.
 
 ## 7. Stack
 
-Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, NetworkX, Streamlit.
+Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, NetworkX, Streamlit. Optional: Groq API for `--llm` (no extra package).
 
 ## 8. Scope
 
 - **Must have:** synthetic data, matching, flags, risk ranking, explanations, dashboard (alert list and detail), evaluation vs both baselines.
-- **Nice to have:** network view in the dashboard, embedding matching, LLM-written explanations.
+- **Nice to have:** network view in the dashboard, embedding matching, LLM-written explanations, LLM note on `wrong_goods` flags (built, off by default).
 - **Out of scope:** real bank or customs data, ASYCUDA connection, user accounts, production deployment.
 
 ## 9. Keeping this file current
@@ -244,3 +256,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
 | 2026-12-26 | `no_arrival` rule changed: fixed cutoffs of 30, 90 and 365 days replace expected transit time plus an allowance. They are team choices, not legal limits, though the 365 days for machinery was chosen to equal the usual legal limit. See section 5, `flags.py` | Role 4 |
 | 2026-12-26 | Added `network.py`. An address or a director alone no longer links companies, and `linked_flagged_count` counts only companies with a `no_arrival` flag. See section 5, `network.py` | Role 4 |
+| 2026-12-26 | Added `llm_check.py` and the `--llm` option of `flags.py` and `run_pipeline.py`, as agreed by the team. An LLM writes the note on `wrong_goods` flags. Off by default; flags, columns and scores do not change. Real records need permission first. See section 5, `llm_check.py` | Role 4 |
