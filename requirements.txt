@@ -3,7 +3,7 @@ numpy>=1.26
 rapidfuzz>=3.6
 scikit-learn>=1.4
 networkx>=3.2
-streamlit>=1.32
+streamlit>=1.65
 pytest>=8.0
 # Optional, for embedding-based matching (large download):
 # sentence-transformers>=2.6

@@ -188,17 +188,19 @@ With `--repeats 20` (full data only, for the paper) it also reads the other inpu
 - [ ] Results table ready for paper section 6
 
 ### `src/explain.py` (Role 5)
-Reads: payments, scores, flags, company_links. Writes: `outputs/alerts.csv`.
-- [ ] One plain-language reason per flagged payment, built from templates per flag type
-- [ ] Use real numbers: amount, days, value gap, price ratio, company age, linked flagged companies
+Reads: payments, companies (for company age), scores, flags, company_links. Writes: `outputs/alerts.csv`.
+- [x] One plain-language reason per flagged payment, built from templates per flag type
+- [x] Use real numbers: amount, days, value gap, price ratio, company age, linked flagged companies
+  - The value gap, goods and price ratio are read from the `detail` text in `flags.csv`. If that wording changes, `tests/test_explain.py` fails and the detail text is shown as it is.
 - [ ] Optional LLM rewording, never adding facts
 
 ### `src/app.py` (Role 5)
-Reads: outputs (alerts, company_links) and inputs (payments, declarations, companies).
-- [ ] Ranked alert list with filters (flag type, amount)
-- [ ] Alert detail: payment next to its declaration(s), reason, risk score
-- [ ] Network view of the importer's cluster
+Reads: outputs (alerts, flags, matches, company_links) and inputs (payments, declarations, companies).
+- [x] Ranked alert list with filters (flag type, amount)
+- [x] Alert detail: payment next to its declaration(s), reason, risk score
+- [x] Network view of the importer's cluster
 - [ ] Demo flow for the video
+- Until every module exists, `python tests/preview_dashboard.py` opens it with stand-in data. Never quote those numbers.
 
 ### `src/run_pipeline.py` (Role 4)
 - [x] Runs every step above in order with shared `--input` and `--outputs`
@@ -257,3 +259,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | `no_arrival` rule changed: fixed cutoffs of 30, 90 and 365 days replace expected transit time plus an allowance. They are team choices, not legal limits, though the 365 days for machinery was chosen to equal the usual legal limit. See section 5, `flags.py` | Role 4 |
 | 2026-12-26 | Added `network.py`. An address or a director alone no longer links companies, and `linked_flagged_count` counts only companies with a `no_arrival` flag. See section 5, `network.py` | Role 4 |
 | 2026-12-26 | Added `llm_check.py` and the `--llm` option of `flags.py` and `run_pipeline.py`, as agreed by the team. An LLM writes the note on `wrong_goods` flags. Off by default; flags, columns and scores do not change. Real records need permission first. See section 5, `llm_check.py` | Role 4 |
+| 2026-12-26 | Added `explain.py` and `app.py`. `explain.py` also reads companies; `app.py` also reads flags and matches. No columns changed. `requirements.txt` now needs streamlit 1.65 or later | Role 5 |

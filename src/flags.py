@@ -76,8 +76,8 @@ def check_undervalued(paid, declared, count):
     )
 
 
-def check_wrong_goods(goods):
-    """Return None, or the detail text, the rapidfuzz note ("" if none) and the goods for the LLM.
+def largest_mismatch(goods):
+    """Return the largest declaration with different goods, or None when they are not worth a flag.
 
     goods holds one payment's matched declarations, of which at least one differs.
     """
@@ -85,31 +85,33 @@ def check_wrong_goods(goods):
     total = goods["declared_value_usd"].sum()
     if wrong["declared_value_usd"].sum() < MIN_WRONG_VALUE_SHARE * total:
         return None
+    return wrong.sort_values("declared_value_usd", ascending=False).iloc[0]
 
-    # Describe the largest mismatched declaration.
-    row = wrong.sort_values("declared_value_usd", ascending=False).iloc[0]
+
+def check_wrong_goods(goods, ai_note=None):
+    """Return the detail text, or None. An AI note, if there is one, replaces the rapidfuzz note."""
+    row = largest_mismatch(goods)
+    if row is None:
+        return None
     detail = (
         f"Paid for HS {row['hs_code_pay']} ({row['goods_description_pay'] or 'no description'}) "
         f"but declared HS {row['hs_code_dec']} ({row['goods_description_dec'] or 'no description'}); "
-        f"{len(wrong)} of {len(goods)} declaration(s) differ"
+        f"{goods['differs'].sum()} of {len(goods)} declaration(s) differ"
     )
-    note = ""
+    if ai_note:
+        return f"{detail}; {ai_note}"
     if pd.notna(row["similarity"]) and row["similarity"] >= SIMILAR_DESCRIPTION:
-        note = "description matches: possible typo or misclassification"
-    pair = (row["hs_code_pay"], row["goods_description_pay"], row["hs_code_dec"], row["goods_description_dec"])
-    return detail, note, pair
+        detail += "; description matches: possible typo or misclassification"
+    return detail
 
 
-def add_notes(wrong_goods, get_ai_notes=None):
-    """Return {payment_id: detail text with its note}. An AI note replaces the rapidfuzz note."""
-    ai_notes = {}
-    if get_ai_notes:
-        ai_notes = get_ai_notes({payment_id: pair for payment_id, (_, _, pair) in wrong_goods.items()})
-    details = {}
-    for payment_id, (detail, note, _) in wrong_goods.items():
-        note = ai_notes.get(payment_id, note)
-        details[payment_id] = f"{detail}; {note}" if note else detail
-    return details
+def ask_for_ai_notes(goods_by_payment, get_ai_notes):
+    """Return {payment_id: AI note}, asking only about payments that are flagged wrong_goods."""
+    rows = {payment_id: largest_mismatch(goods) for payment_id, goods in goods_by_payment.items()}
+    return get_ai_notes({
+        payment_id: (row["hs_code_pay"], row["goods_description_pay"], row["hs_code_dec"], row["goods_description_dec"])
+        for payment_id, row in rows.items() if row is not None
+    })
 
 
 def check_overpriced(paid, declared, weight, high):
@@ -195,11 +197,10 @@ def find_flags(payments, declarations, matches, reference_prices, get_ai_notes=N
             matched["hs_code_pay"], matched["hs_code_dec"], matched["similarity"])
     ]
     mismatched = matched[matched["payment_id"].isin(matched.loc[matched["differs"], "payment_id"])]
-    wrong_goods = {payment_id: check_wrong_goods(goods)
-                   for payment_id, goods in mismatched.groupby("payment_id")}
-    # Which payments are flagged is settled here, before any AI note is asked for.
-    wrong_goods = add_notes({payment_id: found for payment_id, found in wrong_goods.items() if found},
-                            get_ai_notes)
+    goods_by_payment = dict(list(mismatched.groupby("payment_id")))
+    ai_notes = ask_for_ai_notes(goods_by_payment, get_ai_notes) if get_ai_notes else {}
+    wrong_goods = {payment_id: check_wrong_goods(goods, ai_notes.get(payment_id))
+                   for payment_id, goods in goods_by_payment.items()}
 
     # Add up all declarations of each payment. A blank value or weight makes the
     # total unknown (NaN), which raises no flag.
