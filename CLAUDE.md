@@ -87,11 +87,13 @@ tradeguard/
   docs/CONCEPT_PAPER.md  # concept paper; each role writes its own section
   README.md              # setup, run commands, who owns which file
   requirements.txt
-  .gitignore             # ignores data/*.csv, outputs/*.csv, __pycache__/, .venv/
+  .env.example           # copy to .env and add a Groq key; only needed for --llm
+  .gitignore             # ignores .env, data/*.csv, outputs/*.csv, outputs/llm_cache.json, __pycache__/, .venv/
   src/
     generate_data.py     # Role 2
     match.py             # Role 1
     flags.py             # Role 4
+    llm_check.py         # Role 4; used by flags.py only with --llm
     network.py           # Role 4
     rank.py              # Role 3
     evaluate.py          # Role 3
@@ -138,22 +140,32 @@ Done when: genuine messy matches are found and phantom payments get no match.
 
 ### `src/flags.py` (Role 4)
 Reads: payments, declarations, matches, reference_prices. Writes: `outputs/flags.csv`.
-- [ ] `no_arrival`: unmatched after expected transit time for the origin plus an allowance
-- [ ] Never flag payments in the open window before the snapshot date
-- [ ] `undervalued`: declared value far below amount paid
-- [ ] `wrong_goods`: the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value
+- [x] `no_arrival`: a payment with no row in `matches.csv` is flagged when its age on the snapshot date is more than 30 days (paid on arrival, all goods), 365 days (advance, machinery) or 90 days (advance, everything else). Machinery means HS chapter 84 except 8415 (air conditioners), 8418 (fridges), 8450 (washing machines) and 8471 (computers), which use 90 days. Payments within the cutoff get no row. The cutoffs are team choices, not legal limits, though the 365-day machinery cutoff was chosen to equal the usual legal limit
+- [x] `undervalued`: declared value far below amount paid
+- [x] `wrong_goods`: the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value
   - Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
   - Known limit: goods misdescribed under the correct HS code are not flagged.
-- [ ] `overpriced`: paid USD per kg above the reference high
-- [ ] `detail` text includes the numbers behind the flag
+- [x] `overpriced`: paid USD per kg above the reference high
+- [x] `detail` text includes the numbers behind the flag
 
 Done when: each flag type fires on its planted cases in the sample.
 
+### `src/llm_check.py` (Role 4)
+Optional and off by default. Used only by `flags.py --llm`, or `run_pipeline.py --llm`, which passes it on.
+- [x] What it does: for payments already flagged `wrong_goods`, an LLM (`openai/gpt-oss-120b` on Groq) compares the paid and declared descriptions. Its answer replaces the rapidfuzz note in `detail`: `AI note: possible typo or misclassification`, `descriptions differ` or `unclear`, with a short reason in brackets. It never adds or removes a flag. Anyone showing `detail` must keep the words "AI note".
+- [x] What it sends: only goods descriptions and HS codes. **Never use `--llm` on real bank or customs records without permission from the data owner, because the descriptions go to an outside company.**
+- [x] Setup: copy `.env.example` to `.env` and add your own key. Never commit `.env`. Answers are saved in `outputs/llm_cache.json`, so nothing is sent twice. A set of 5,000 payments needs about 25 requests of the 100 allowed each day.
+- [x] If the key, internet, daily limit or a valid answer is missing, the rapidfuzz note is used, one warning is printed and the pipeline carries on.
+- [x] Hidden instructions: with the first prompt, a test description telling the LLM what to answer changed every answer in its request. Now the prompt says to ignore such text, descriptions that look like instructions are not sent, and each request has two check pairs with known answers; if either is wrong, the whole reply is thrown away. With the new prompt, five test attacks changed nothing. Change `PROMPT_VERSION` whenever the prompt changes.
+- Test results: on two generated sets of 5,000 payments with trade-style wording and one-digit HS typos added, using only payments flagged `wrong_goods`, it labelled 170 of 193 typos (88%) and 286 of 291 planted wrong goods (98%) correctly. The rapidfuzz note labelled 0 and 291. On 113 separate description pairs the LLM got 112 right, rapidfuzz 63. These figures are for the current prompt (version 2), with all defences against hidden instructions on; they threw away none of the 47 replies in the payment test. The first, less strict prompt got 175 typos, 285 wrong goods and 111 pairs right; repeating its 113 pairs changed 1 answer. We wrote the pairs, the trade wording and the typos ourselves, so these results are likely optimistic and say nothing about real records.
+- Known limits: about 12% of typos were missed, and about 2% of the planted wrong goods were called a typo, all closely related goods, so the note is a hint and never a reason to drop a flag; answers can change slightly between runs, so they are saved; no defence against hidden instructions is complete, so a cleverly written description could still influence a note, but not a flag. The generated data has no trade-style wording or HS typos yet, so there the note adds little.
+
 ### `src/network.py` (Role 4)
 Reads: companies, payments, flags. Writes: `outputs/company_links.csv`.
-- [ ] NetworkX graph: edges for shared address, director, bank account, previous name
-- [ ] Clusters = connected groups; cluster_size; link_reasons
-- [ ] linked_flagged_count = flagged companies in the same cluster
+- [x] Links: two companies are linked if they share a bank account or a previous name, or if one's previous name is the other's current name. An address and a director link them only when both are shared; one of these alone is not enough, because unrelated firms share buildings and unrelated people share names.
+- [x] Clusters: connected groups of linked companies. Address-and-director links are dropped from a cluster where they would join two groups that each have at least 3 companies linked by accounts or names. Every company gets a row; an unlinked one has a blank `cluster_id` and `link_reasons`, size 1 and count 0. Several `link_reasons`, directors or previous names in one field are separated by `;`.
+- [x] `linked_flagged_count`: other companies in the cluster with at least one `no_arrival` flag, not counting the company itself. Other flag types are not counted, because they say little about risk: in two generated sets of 5,000 payments, about 70% of honest companies had a flag of any type, but only about 19% had a `no_arrival` flag.
+  - Known limits: shell companies sharing only an address or only a director are missed, and family firms sharing both are grouped.
 
 Done when: the planted shell-company groups come out as clusters.
 
@@ -191,9 +203,9 @@ Reads: outputs (alerts, flags, matches, company_links) and inputs (payments, dec
 - Until every module exists, `python tests/preview_dashboard.py` opens it with stand-in data. Never quote those numbers.
 
 ### `src/run_pipeline.py` (Role 4)
-- [ ] Runs every step above in order with shared `--input` and `--outputs`
-- [ ] `--generate N` option to rebuild `data/` first
-- [ ] Prints row counts per step and fails loudly on a missing column
+- [x] Runs every step above in order with shared `--input` and `--outputs`
+- [x] `--generate N` option to rebuild `data/` first (`generate_data.py` also writes `docs/data_sources/data.txt`)
+- [x] Prints row counts per step and fails loudly on a missing column
 
 Done when: `python src/run_pipeline.py --input samples` finishes without errors.
 
@@ -210,12 +222,12 @@ Done when: `python src/run_pipeline.py --input samples` finishes without errors.
 
 ## 7. Stack
 
-Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, NetworkX, Streamlit.
+Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, NetworkX, Streamlit. Optional: Groq API for `--llm` (no extra package).
 
 ## 8. Scope
 
 - **Must have:** synthetic data, matching, flags, risk ranking, explanations, dashboard (alert list and detail), evaluation vs both baselines.
-- **Nice to have:** network view in the dashboard, embedding matching, LLM-written explanations.
+- **Nice to have:** network view in the dashboard, embedding matching, LLM-written explanations, LLM note on `wrong_goods` flags (built, off by default).
 - **Out of scope:** real bank or customs data, ASYCUDA connection, user accounts, production deployment.
 
 ## 9. Keeping this file current
@@ -244,4 +256,7 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Concept paper is written in `docs/CONCEPT_PAPER.md`: each role fills in its own section; Role 1 checks duplicates and mismatches, then makes the PDF | Role 1 |
 | 2026-12-26 | `wrong_goods` rule changed: a different HS family (first 4 digits) is always flagged; within a family, only when the descriptions also differ; the same HS code is never flagged. See section 5, `flags.py` | Role 4 |
 | 2026-12-26 | `match.py` now also matches goods that arrived up to 60 days before an `on_arrival` payment, if the supplier, invoice or payment_ref agrees. Advance payments are unchanged. The 60 days is a team assumption | Role 1 |
+| 2026-12-26 | `no_arrival` rule changed: fixed cutoffs of 30, 90 and 365 days replace expected transit time plus an allowance. They are team choices, not legal limits, though the 365 days for machinery was chosen to equal the usual legal limit. See section 5, `flags.py` | Role 4 |
+| 2026-12-26 | Added `network.py`. An address or a director alone no longer links companies, and `linked_flagged_count` counts only companies with a `no_arrival` flag. See section 5, `network.py` | Role 4 |
+| 2026-12-26 | Added `llm_check.py` and the `--llm` option of `flags.py` and `run_pipeline.py`, as agreed by the team. An LLM writes the note on `wrong_goods` flags. Off by default; flags, columns and scores do not change. Real records need permission first. See section 5, `llm_check.py` | Role 4 |
 | 2026-12-26 | Added `explain.py` and `app.py`. `explain.py` also reads companies; `app.py` also reads flags and matches. No columns changed. `requirements.txt` now needs streamlit 1.65 or later | Role 5 |

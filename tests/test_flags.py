@@ -20,7 +20,8 @@ CEMENT = "Portland cement in bags"
 def payment(**changes):
     """USD 1,000 paid for shirts; pass a column name to change its value."""
     row = {"payment_id": "P001", "importer_tin": "012345678", "amount_usd": 1000.0,
-           "payment_date": "2026-11-01", "goods_description": SHIRTS, "hs_code": "061051"}
+           "payment_date": "2026-11-01", "payment_terms": "advance",
+           "goods_description": SHIRTS, "hs_code": "061051"}
     return {**row, **changes}
 
 
@@ -53,10 +54,6 @@ def test_normal_payment_has_no_flags():
     assert list(result.columns) == ["payment_id", "flag_type", "days_since_payment", "detail"]
 
 
-def test_unmatched_payment_has_no_flags():
-    assert run([payment(), payment(payment_id="P002")], [declaration()]).empty
-
-
 def test_days_are_counted_to_the_snapshot_date():
     result = run([payment()], [declaration(declared_value_usd=100.0)])
     assert result.loc[0, "days_since_payment"] == 30
@@ -66,6 +63,76 @@ def test_several_declarations_are_added_up():
     # Each part alone is under half the payment and, against the full payment, too expensive.
     parts = [declaration(cusdec_id=f"C{i}", declared_value_usd=250.0, quantity_kg=25.0) for i in range(4)]
     assert run([payment()], parts).empty
+
+
+# --- no_arrival ---
+
+def unmatched(age, **changes):
+    """Flag one payment with no declaration, made this many days before the snapshot date."""
+    paid_on = pd.Timestamp("2026-12-01") - pd.Timedelta(days=age)
+    return run([payment(payment_date=paid_on.strftime("%Y-%m-%d"), **changes)], [declaration()], matches=[])
+
+
+@pytest.mark.parametrize("terms, hs_code, cutoff", [
+    ("on_arrival", "061051", 30),
+    ("on_arrival", "842649", 30),  # machinery gets no extra time when paid on arrival
+    ("advance", "842649", 365),
+    ("advance", "061051", 90),
+    ("advance", "841510", 90),  # air conditioners
+    ("advance", "841810", 90),  # fridges
+    ("advance", "845011", 90),  # washing machines
+    ("advance", "847130", 90),  # computers
+    ("advance", "008426", 90),  # "84" must be at the start of the code
+    ("advance", "", 90),  # no HS code
+])
+def test_no_arrival_cutoffs(terms, hs_code, cutoff):
+    assert unmatched(cutoff, payment_terms=terms, hs_code=hs_code).empty
+    result = unmatched(cutoff + 1, payment_terms=terms, hs_code=hs_code)
+    assert types(result) == ["no_arrival"]
+    assert result.loc[0, "days_since_payment"] == cutoff + 1
+    kind = "machinery" if cutoff == 365 else "early-warning"
+    assert f"No matching goods after {cutoff + 1} days ({kind} cutoff {cutoff} days" in result.loc[0, "detail"]
+
+
+@pytest.mark.parametrize("age, hs_code, text, not_text", [
+    (100, "061051", "still within the 180-day legal limit", "past"),
+    (180, "061051", "still within the 180-day legal limit", "past"),
+    (181, "061051", "past the usual 180-day legal limit", "machinery"),
+    (181, "847130", "(365 days if the goods legally count as machinery)", "within"),
+    (366, "847130", "past the usual 180-day legal limit", "machinery"),
+])
+def test_no_arrival_says_where_the_legal_limit_stands(age, hs_code, text, not_text):
+    detail = unmatched(age, hs_code=hs_code).loc[0, "detail"]
+    assert text in detail
+    assert not_text not in detail
+
+
+def test_no_arrival_machinery_is_not_called_an_early_warning():
+    assert unmatched(400, hs_code="842649").loc[0, "detail"] == (
+        "No matching goods after 400 days (machinery cutoff 365 days, the same as the usual legal limit); "
+        "a letter of credit or bank guarantee can allow longer")
+
+
+def test_no_arrival_on_arrival_suggests_an_earlier_declaration():
+    detail = unmatched(200, payment_terms="on_arrival").loc[0, "detail"]
+    assert "check for an earlier declaration" in detail
+    assert "the legal limits cover advance payments only" in detail
+    assert "180" not in detail
+
+
+def test_matched_payment_never_gets_no_arrival():
+    # run() gives the match a low score (0.55): every row in matches.csv counts.
+    assert run([payment(payment_date="2024-01-01")], [declaration()]).empty
+
+
+def test_recent_unmatched_payment_has_no_flags():
+    assert unmatched(5).empty
+
+
+def test_flags_are_in_payment_order():
+    result = run([payment(payment_date="2026-01-01"), payment(payment_id="P002")],
+                 [declaration(declared_value_usd=100.0)], matches=[("P002", "C001")])
+    assert list(zip(result["payment_id"], result["flag_type"])) == [("P001", "no_arrival"), ("P002", "undervalued")]
 
 
 # --- undervalued ---
