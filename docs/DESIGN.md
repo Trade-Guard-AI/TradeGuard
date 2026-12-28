@@ -9,7 +9,7 @@ TradeGuard AI follows every import payment that leaves Sri Lanka and flags the o
 
 ## 2. Problem
 
-- Sri Lanka loses an estimated **USD 4.1 billion a year** to trade misinvoicing (Global Financial Integrity).
+- Trade misinvoicing is estimated at **USD 4.1 billion a year** for Sri Lanka, average for 2009 to 2017 (Global Financial Integrity). This is the value misinvoiced, not the amount lost.
 - About **USD 715 million** was sent abroad between 2023 and 2026 as advance payments for imports that never arrived (CID investigation).
 - Investigators found **105 companies** that repeatedly changed names and dissolved within about six months.
 - Parliament's Committee on Public Finance found failures by banks, Customs and the Import and Export Control Department in reconciling outward remittances with imports.

@@ -6,6 +6,7 @@ HOW TO USE THIS FILE (this note will not appear in the PDF)
 - Do not explain another section's topic again; write "see Section X" instead.
 - Do not invent figures. Every number needs a source or a file in outputs/.
 - Role 1 checks duplicates and mismatches at the end and makes the PDF.
+- docs/TradeGuard_Concept_Paper.docx is made from this file. Edit this file, not the Word file, and ask Role 1 to make it again.
 
 USE THESE EXACT FACTS, so that all sections agree:
 - Trade misinvoicing is estimated at USD 4.1 billion a year, average for 2009 to 2017 (Global Financial Integrity,
@@ -26,6 +27,8 @@ measure again if the data or code changes):
 - Section 6, first table: seed 42, `python src/evaluate.py --repeats 20`, file results_repeated.csv, by_company rows
 - Section 6, second table: results_by_type.csv added up over the same four sets
 - Section 6, linked companies: results_repeated.csv, by_cluster rows, seed 42
+- Section 6, gap test: a copy of generate_data.py in which older phantoms are at least 181 days old instead of 400;
+  same seeds and method. The data in the repo is unchanged
 - Section 6, ranking of honest delays: results_repeated.csv, by_company, delays_below_fraud_mean and
   waiting_below_phantom_mean, seed 42
 -->
@@ -34,13 +37,13 @@ measure again if the data or code changes):
 
 **AIconomy International AI Challenge 2026/27, Sri Lanka Edition**
 
-*Team members: Ravindi Fernando, Sathya Abeytunge, Pasandi Ranganath, Nadhiya Nashath, Anuki Wanniarachchi*
+*Team: Ravindi Fernando, Sathya Abeytunge, Pasandi Ranganath, Nadhiya Nashath, Anuki Wanniarachchi*
 
 ## 1. Problem
 
 When an importer pays a foreign supplier in advance, the dollars leave Sri Lanka before any goods arrive. Most of these payments are honest. A false one looks the same on the day it is made: an invoice, a supplier and a bank transfer. The difference shows only later, when the goods do not come.
 
-This has already happened on a large scale. In July 2026 the Criminal Investigation Department (CID) told Parliament's Committee on Public Finance that about USD 715 million was sent abroad between 2023 and 2026 for imports that never arrived ([News 1st](https://english.newsfirst.lk/2026/07/22/how-715-million-quietly-left-sri-lanka-billion-rupee-scheme-investigators-say-fooled-the-system)). The money went through 105 short-lived companies, which kept changing names and closed after about six months ([Sunday Times](https://www.sundaytimes.lk/260621/news/govt-takes-prompt-action-to-stop-forex-fraud-646962.html)).
+This has already happened on a large scale. In July 2026 the Criminal Investigation Department (CID) told Parliament's Committee on Public Finance that about USD 715 million was sent abroad between 2023 and 2026 for imports that never arrived ([News 1st](https://english.newsfirst.lk/2026/07/22/how-715-million-quietly-left-sri-lanka-billion-rupee-scheme-investigators-say-fooled-the-system)). The money went through 105 short-lived companies, which kept changing names and closed after about six months ([Sunday Times](https://www.sundaytimes.lk/260621/news/govt-takes-prompt-action-to-stop-forex-fraud-646962.html)). Investigators linked all 105 companies to only 55 people (News 1st).
 
 It is part of a wider problem. Trade misinvoicing, which means giving false details about traded goods, is estimated at USD 4.1 billion a year for Sri Lanka (Global Financial Integrity, average for 2009 to 2017, reported by the [Sunday Times](https://www.sundaytimes.lk/220710/news/exporters-importers-shift-rs-13-2-trillion-overseas-via-dodgy-invoicing-488561.html)). Foreign currency that leaves this way cannot pay for real imports.
 
@@ -48,7 +51,7 @@ The hard part is noticing in time. A customs declaration is filed only when good
 
 ## 2. Existing systems and the gap
 
-Controls are improving. Since 19 June 2026, banks must send Customs the details of every import payment, and an importer must register with Customs before paying in advance ([Ministry of Finance, 2026 fiscal report](https://www.treasury.gov.lk/api/file/04b45c52-3ded-4621-86c7-b8c67455c9d8)). The reporting fields include transaction identifiers, importer TINs, beneficiary accounts, payment amounts, dates and goods descriptions, providing inputs for payment-to-shipment reconciliation.
+Controls are improving. Since 19 June 2026, under Gazette 2493/39, banks must send Customs the details of every import payment, and an importer must register with Customs before paying in advance ([Ministry of Finance, 2026 fiscal report](https://www.treasury.gov.lk/api/file/04b45c52-3ded-4621-86c7-b8c67455c9d8)). The details include the importer's taxpayer number (TIN), the supplier's account, the amount, the date and a description of the goods. This is what is needed to compare a payment with a shipment.
 
 These rules collect better information, but someone must still notice when goods do not arrive. A Customs official explained, "We only get involved once goods arrive within our borders" ([Daily FT](https://www.ft.lk/front-page/Customs-says-alleged-1-b-phantom-imports-fell-outside-its-remit/44-793992)). Parliament's Committee on Public Finance found failures by banks, Customs and the Department of Import and Export Control in comparing payments with imports ([Daily FT](https://www.ft.lk/front-page/FIU-warned-of-phantom-imports-since-2021/44-795060)).
 
@@ -63,28 +66,15 @@ We found no public description of a system that automatically follows each payme
 
 ## 3. Solution and architecture
 
-TradeGuard AI starts from the payment, not from the customs declaration. For every import payment that leaves Sri Lanka it asks two questions: did the goods arrive, and do they match what was paid for? A payment with no goods behind it is therefore visible even though no declaration was ever filed.
+TradeGuard AI starts from the payment, not from the customs declaration. For every import payment that leaves Sri Lanka it asks two questions: did the goods arrive, and do they match what was paid for?
 
-```
-Bank payment reports ---+
-                        +--> 1 Match --> 2 Flag --> 3 Link companies --> 4 Rank --> 5 Explain --> 6 Dashboard
-Customs declarations ---+                  ^
-                                           |
-Reference trade prices --------------------+
-```
+![The six steps of TradeGuard, from bank and customs records to the dashboard](images/architecture.png)
 
-| Step | What it does | Method |
-| --- | --- | --- |
-| 1. Match | Finds the declarations that belong to each payment | Weighted fuzzy matching in two passes |
-| 2. Flag | Marks missing goods, low declared values, wrong goods and high prices | Transparent rules (Section 5a) |
-| 3. Link companies | Groups importers that share a bank account or an earlier name, or both an address and a director | Network graph (Section 5a) |
-| 4. Rank | Puts the riskiest payments first | Machine-learning model (Section 5b) |
-| 5. Explain | Gives the reason for each alert, with its numbers | Text templates |
-| 6. Dashboard | Shows investigators the ranked alerts and the records behind them | Streamlit |
+![An alert in the dashboard: the goods paid for, the goods that arrived, and the reason (simulated data)](images/dashboard_alert.png)
 
-Each step is a separate program that reads and writes simple tables, so any step can be checked, tested or replaced on its own.
+Section 5 describes the rules, the company network and the ranking model. The dashboard is built with Streamlit. Each step is a separate program, so it can be checked, tested or replaced on its own.
 
-**Why matching is the key step.** If a genuine shipment is not found, an honest importer looks like a fraudster. The taxpayer number (TIN) identifies the company but not the shipment. Supplier names contain typing errors, invoice numbers go missing or are replaced, and one payment may arrive as several shipments. Banks report the *proforma* invoice number, which can differ from the invoice used at Customs.
+**Why matching is the key step.** If a genuine shipment is not found, an honest importer looks like a fraudster. The TIN identifies the company but not the shipment. Supplier names contain typing errors, invoice numbers go missing or are replaced, and one payment may arrive as several shipments. Banks report the *proforma* invoice number, which can differ from the invoice used at Customs.
 
 **How it works.** The matcher compares each payment only with declarations under the same TIN that arrived at a possible time. The first pass scores each pair from 0 to 1 using the invoice number (50%), supplier name (30%), product code (10%) and amount (10%), and accepts scores of 0.60 or more. Product code and amount count little on purpose: goods that are undervalued or wrong must still be matched, or they would be mistaken for goods that never arrived. The second pass handles declarations whose invoice number is missing or was replaced. It ignores the invoice, and requires a clearly similar supplier name plus the same product code or nearly the same amount. The weights and limits are visible, so every match can be explained.
 
@@ -101,7 +91,7 @@ We designed the errors ourselves, so real records may be harder. Two limits are 
 
 ## 4. Dataset
 
-Real bank and customs records are confidential, so **all companies, payments and declarations in this project are synthetic**. Only the reference prices, usual countries of origin and product descriptions are real. They come from [CEPII BACI](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37) (HS22, release V202601), a public trade database, using Sri Lanka's imports in 2024. We select 40 products by import value, each with at least three supplier countries. Reference prices are the median and 10th–90th percentiles of partner-level unit values, calculated as trade value divided by weight. Annual aggregate values provide broad benchmarks.
+Real bank and customs records are confidential, so **all companies, payments and declarations in this project are synthetic**. Only the reference prices, usual countries of origin and product descriptions are real. They come from [CEPII BACI](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37) (HS22, release V202601), a public trade database, using Sri Lanka's imports in 2024. We select 40 products by import value, each with at least three supplier countries. For each product we divide trade value by weight for every supplier country, then take the median and the range from the 10th to the 90th percentile. These are yearly figures, so they are broad benchmarks, not exact market prices.
 
 | Table | Rows | Notes |
 | --- | --- | --- |
@@ -116,7 +106,7 @@ Payments on arrival are dated 0 to 60 days after delivery. Of the phantom paymen
 
 About 20% of the payments whose goods arrived are deliberately messy, with misspelt suppliers, missing or replaced invoice numbers, and split shipments. The answers are kept in a separate file. The matching, flag and network programs never read it, and the ranking model learns only from the training companies.
 
-**Limits.** The fraud share, delays and errors are our assumptions, not measurements of real trade. Planted cases are also clearer than real fraud: overpriced goods, for example, cost three to six times the top of the normal range.
+**Limits.** The fraud share, delays and errors are our assumptions, not measurements of real trade. Planted cases are also clearer than real fraud: overpriced goods, for example, cost three to six times the top of the normal range. No phantom payment is 181 to 399 days old, which makes honest waits easier to recognise; Section 6 tests how much this matters.
 
 ## 5. Detection methods
 
@@ -168,13 +158,15 @@ The two simple rules can find only missing goods, so the next table shows each c
 | Honest, arrived late (should be low) | 174 | 0.6% | 0% | 0% |
 | Honest, still waiting (should be low) | 59 | 35.6% | 42.4% | 42.4% |
 
-**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments without raising more false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. About one in three of the waiting payments is still picked out. The dashboard shows about half of them, because it lists every flagged payment as well as the watch list, so a person must check each one.
+**What this means.** The flags do most of the work. The model adds most on missing goods: it finds more phantom payments, including some that have no flag yet because they are still within the waiting times in Section 5a. Investigators see these on the dashboard's watch list.
 
-**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.7% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 96.9%.
+The cost falls on honest importers who are still waiting. In the table the model picks out slightly fewer of them than the flags, but this depends on our data, which has no phantom payment aged 181 to 399 days. When we filled that gap as a test, the model still found more phantom payments (96.6% against 86.9%), but it also picked out more of the honest waiting ones (51.5% against 39.4%). The overall result barely changed: 98.0% of fraud caught and 0.9% of honest payments flagged. The dashboard lists every flagged payment as well as the watch list, so a person must check each one.
+
+**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.7% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 96.9%. With the gap filled, these figures are 99.4% and 94.4%.
 
 **A harder test.** When the companies that we linked are kept together, so that the test groups are completely new to the model, it still catches 98.2% of fraud on average and flags 0.7% of honest payments. The flags alone catch 96.4% and flag 1.1%. The model can still miss a flagged fraud, so the dashboard always lists every flagged payment, whatever its score.
 
-These results show that the method works on cases we designed. They do not predict accuracy on real records.
+These results show that the method works on cases we designed. Results on real records may be worse.
 
 ## 7. Impact
 
@@ -183,31 +175,29 @@ These results show that the method works on cases we designed. They do not predi
 **Who benefits:**
 
 - **Customs and the Central Bank** get one ranked list, with the reason and the records for each payment, so officers can start with the riskiest.
-- **Honest importers** face fewer needless questions, because genuine delays usually rank below suspicious payments. Section 6 measures this on simulated data.
+- **Honest importers** could face fewer needless questions, because genuine delays usually rank below suspicious payments. Section 6 measures this on simulated data.
 - **The country** could keep more foreign currency. As an illustration, not a forecast, stopping 1% of the USD 715 million would have kept about USD 7 million in Sri Lanka.
 
 This supports Sustainable Development Goal target 16.4, which calls for reducing illicit financial flows. Real impact can be measured only in a pilot (see Section 9).
 
 ## 8. Responsible AI and generative AI disclosure
 
-**People decide.** A flag is a reason to check a payment, not proof of fraud. TradeGuard never accuses a company or blocks a payment. Each alert shows its reasons and the records behind it, and an officer decides what to do.
+**People decide.** A flag is a reason to check a payment, not proof of fraud. TradeGuard never accuses a company or blocks a payment. An officer sees the reasons and records and decides what to do.
 
 **What is AI and what is not.** Two parts use AI: the risk ranking, a model trained on labelled simulated payments (Section 5b), and an optional note written by a large language model. The rest is not AI. Matching uses text similarity with weights we set by hand, the flags are fixed rules, the company network is graph analysis, and alert explanations are sentence templates filled with numbers from the data.
 
-**The optional AI note.** It is off by default. For payments already flagged as wrong goods, a language model (gpt-oss-120b, run by Groq) can judge whether the two descriptions may mean the same product. Its answer is marked "AI note" and never changes a flag or a score. Only goods descriptions and product codes are sent. Without a key, internet or a valid answer, a simple spelling comparison is used instead.
-
-A description could hide instructions to the model. We tell the model to ignore them, do not send text that looks like instructions, and discard any reply that gets either of two check questions wrong. This lowers the risk but cannot remove it.
+**The optional AI note.** It is off by default. For payments already flagged as wrong goods, a language model (gpt-oss-120b, run by Groq) can judge whether the two descriptions may mean the same product. Its answer is marked "AI note" and never changes a flag or a score. Only goods descriptions and product codes are sent. Without a key, internet or a valid answer, a simple spelling comparison is used instead. Because a description could hide instructions to the model, we tell it to ignore them, do not send text that looks like instructions, and discard any reply that gets either of two check questions wrong. This lowers the risk but cannot remove it.
 
 We tested the note on two simulated sets of 5,000 payments (BACI prices, seeds 7 and 42). Our data has no trade-style wording or product-code typos, so we added both for this test. Among flagged payments, it recognised 170 of 193 typos (88%) and 286 of 291 planted wrong-goods cases (98%). It was not used for any result in Sections 3 to 6.
 
 **AI we tested and rejected.**
 
-- *Predicting arrival times:* on the same two sets, a trained model was no better than the usual time for each country (average error 29.8 days in both, against 29.6 and 29.7). Our simulated delays are random, so there was little more to learn.
-- *Comparing descriptions by meaning (embeddings):* on 113 description pairs written for testing, a small language model (all-MiniLM-L6-v2) missed 27 of 30 closely related but different products, such as cotton and polyester fabric.
+- *Predicting arrival times:* on the same two sets, a trained model was no better than the usual time for each country (average error 29.8 days in both, against 29.6 and 29.7), as simulated delays are random.
+- *Comparing descriptions by meaning (embeddings):* on 113 test pairs, a small language model (all-MiniLM-L6-v2) missed 27 of 30 closely related but different products, such as cotton and polyester.
 
-**Limits and fairness.** All accuracy figures come from simulated data, and we designed the test cases ourselves, so real results may be worse. The ranking uses company age and links, so an honest new business, or a family firm with shared details, could be ranked too high. Before real use, false alarms should be checked separately for new and small importers.
+**Fairness.** The ranking uses company age and links, so an honest new business or a family firm could be ranked too high. Before real use, false alarms should be checked separately for new and small importers.
 
-**Privacy.** We used no real company or payment records. A real system should run inside the agency that owns the data. Real descriptions must not be sent to an outside service, such as Groq, without the data owner's permission.
+**Privacy.** We used no real company or payment records. A real system should run inside the agency that owns the data, and real descriptions must not go to an outside service, such as Groq, without its permission.
 
 **Generative AI disclosure.** We used Claude Code (Anthropic) to help write and test program code, write test descriptions, measure results, check sources and draft this paper. The team is responsible for all of its content. The language models we tested as part of the product are described above.
 
@@ -219,8 +209,8 @@ text, images or video), add it to the sentence above before submitting.
 
 ## 9. Next steps
 
-1. **Pilot with real records.** Since 19 June 2026, banks must report import payments to Customs (Gazette 2493/39), so the payment data that TradeGuard needs is now being collected. Under a data-sharing agreement with Customs or the Central Bank, we would first run it on past records and compare its alerts with cases that are already known.
-2. **Set the limits with investigators.** Our matching limits and waiting times are team choices tested on simulated data. Real records would show how long each product and route takes, and how many alerts officers can handle.
+1. **Pilot with real records.** Banks now report import payments to Customs (Section 2), so the payment data that TradeGuard needs is being collected. Under a data-sharing agreement with Customs or the Central Bank, we would first run it on past records and compare its alerts with cases that are already known.
+2. **Set the limits with investigators.** Our limits and waiting times are team choices. Real records would show how long each product and route takes, and how many alerts officers can handle.
 3. **Learn from decisions.** Each alert that an officer confirms or dismisses would become a labelled example, which should help the model learn from real cases.
 4. **Strengthen matching.** Because banks report a description and not a product code, the system must work out the code from the description, or compare descriptions by meaning. The small language model we tried was not accurate enough (Section 8), so this needs a stronger one. We would also ask for stronger evidence when a "pay on arrival" payment follows its goods.
 5. **Prepare for safe use.** Before any live use, the system needs access control, a record of who viewed each alert, a data-protection review and regular checks for unfair false alarms.

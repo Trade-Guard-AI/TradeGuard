@@ -141,9 +141,11 @@ declarations or labels. The true groups are kept in memory only
 
 ## Remaining work
 
-1. Coordinate delay/transit assumptions with Roles 1 and 4.
-2. Role 3 must remeasure paper evaluation figures on the final data (issue 14). `data/` must first be regenerated with
-   the full BACI command above, because issue 13 changed `companies.csv`.
+No open tasks. The paper figures were measured on this data on 2026-12-28. If the data changes, regenerate `data/`
+with the full BACI command above and measure them again.
+
+Known limit (issue 15): older phantoms are at least 400 days old and recent ones 60–180 days, so none is 181–399 days old.
+Honest waiting payments do fall in that range, which makes them easier to recognise. Paper section 6 reports the effect.
 
 Real-world detection validation still needs authorized bank/customs records.
 
