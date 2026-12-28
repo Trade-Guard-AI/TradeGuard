@@ -1,12 +1,12 @@
-# TradeGuard AI: Design Document
+# TradeGuard: Design Document
 
 AIconomy International AI Challenge 2026/27, Sri Lanka Edition.
 
-This document explains what TradeGuard AI does, how each part works and why we built it this way. All accuracy figures are on simulated data. How the data is made is described in [DATA.md](DATA.md).
+This document explains what TradeGuard does, how each part works and why we built it this way. All accuracy figures are on simulated data. How the data is made is described in [DATA.md](DATA.md).
 
 ## 1. Summary
 
-TradeGuard AI follows import payments that leave Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It matches bank payment reports to customs declarations, checks values against reference prices, links related companies, ranks every payment by fraud risk and explains each alert in plain language.
+TradeGuard follows import payments that leave Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It matches bank payment reports to customs declarations, checks values against reference prices, links related companies, ranks every payment by fraud risk and explains each alert in plain language.
 
 ## 2. Problem
 

@@ -1,11 +1,11 @@
-# CLAUDE.md: TradeGuard AI
+# CLAUDE.md: TradeGuard
 
 Shared context for every team member and for Claude Code. Read this before writing code or text.
 The full design is in `docs/DESIGN.md`. If this file and the design disagree, this file wins for code; tell the team so both get fixed.
 
 ## 1. What we are building
 
-TradeGuard AI follows every import payment that leaves Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong.
+TradeGuard follows every import payment that leaves Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong.
 
 - **Problem:** Trade misinvoicing is estimated at USD 4.1 billion a year for Sri Lanka, average for 2009 to 2017 (Global Financial Integrity). This is the value misinvoiced, so do not write "lost". About USD 715 million was sent abroad between 2023 and 2026 as advance payments for imports that never arrived, often through 105 short-lived companies that kept changing names.
 - **Blind spot:** Customs checks a payment only when a customs declaration is filed for a shipment. If goods never arrive, no declaration exists, so nothing is checked.

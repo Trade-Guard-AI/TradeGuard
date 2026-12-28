@@ -1,8 +1,8 @@
-# TradeGuard AI
+# TradeGuard
 
 **Following the money until the goods arrive.**
 
-TradeGuard AI follows import payments leaving Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It gives investigators a ranked list, with a plain-language reason for every alert.
+TradeGuard follows import payments leaving Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It gives investigators a ranked list, with a plain-language reason for every alert.
 
 *AIconomy International AI Challenge 2026/27, Sri Lanka Edition*
 
