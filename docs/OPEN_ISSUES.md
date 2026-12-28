@@ -6,32 +6,9 @@ Things one module needs another role to know or decide. Add new issues to **Open
 
 | # | For | Issue | What is needed | Raised by |
 | --- | --- | --- | --- | --- |
-| 14 | Roles 3 and 4 | Issue 13 changed the company data, so two parts of the paper no longer describe it. Section 5a says all 8 groups were found each time and that each group shares exactly the same details. Section 6 was measured on the old companies. | Role 4: update section 5a from `docs/data_sources/links_check.txt`. On seeds 7, 42, 101, 102 and 103, `network.py` now links 142 of 200 shell companies (71%), completes 18 of 40 groups and links none of 2,300 honest companies. It misses the groups that share only an address or only a director, as expected. Linking on one of these alone would find 195 of 200, but also link 339 honest companies. Role 3: update section 6 from the figures below the table. | Role 5, for Role 2 |
+| 14 | Roles 3 and 4 | Issue 13 changed the company data, so two parts of the paper no longer describe it. Section 5a says all 8 groups were found each time and that each group shares exactly the same details. Section 6 was measured on the old companies. | Role 4: update section 5a from `docs/data_sources/links_check.txt`. On seeds 7, 42, 101, 102 and 103, `network.py` now links 142 of 200 shell companies (71%), completes 18 of 40 groups and links none of 2,300 honest companies. It misses the groups that share only an address or only a director, as expected. Linking on one of these alone would find 195 of 200, but also link 339 honest companies. Role 3: check the new figures and text in section 6, which Role 1 has updated. | Role 5, for Role 2 |
 
-**Figures for issue 14.** Measured on 2026-12-28 with the new companies, BACI prices and the same method as the note at the top of the paper. On simulated data.
-
-Section 6, first table (seed 42, 20 company splits; paper figure in brackets):
-
-| | Fraud caught | Alerts that were fraud | Honest payments flagged |
-| --- | --- | --- | --- |
-| TradeGuard | 97.7% (98.0%) | 95.3% (96.0%) | 0.9% (0.8%) |
-| Our flags without the model | 97.0% (96.9%) | 93.3% (93.2%) | 1.3% (1.3%) |
-| Any payment unmatched after 180 days | 22.8% (22.9%) | 73.2% (73.6%) | 1.4% (1.4%) |
-| Any unmatched payment | 32.7% (33.7%) | 69.1% (69.2%) | 2.5% (2.7%) |
-
-Section 6, second table (seeds 42, 101, 102 and 103 added up; paper figure in brackets):
-
-| Share flagged | Payments | TradeGuard | Flags only | 180-day rule |
-| --- | --- | --- | --- | --- |
-| Phantom | 245 (243) | 93.5% (97.1%) | 89.4% (88.5%) | 66.1% (67.5%) |
-| Undervalued, wrong goods, overpriced | 297 (302) | 99.7% (99.0%) | 100% (100%) | 1.0% (1.7%) |
-| Honest, arrived late | 173 (178) | 0% (0%) | 0% (0%) | 0% (0%) |
-| Honest, still waiting | 60 (65) | 23.3% (20.0%) | 43.3% (41.5%) | 43.3% (50.8%) |
-
-- Honest delays rank below fraud in 99.7% of pairs (99.4%), and waiting payments below phantoms in 96.5% (94.9%).
-- Linked companies kept together: TradeGuard catches 97.3% (96.9%) and flags 0.6% (0.6%); flags alone catch 96.4% (97.4%) and flag 1.4% (1.3%).
-- The lower phantom figure comes mostly from the new on-arrival dates (issue 11): with the old companies and the same payments it is already 93.9%.
-- Section 5a, group information: still no real gain. Without the two group features, fraud caught changes by 0.1 percentage points or less (seeds 7 and 42).
+**Note on issue 14.** The section 6 figures first listed here were measured without the supplier-name fix in `match.py`, so they are replaced by the ones now in the paper. Those were measured on 2026-12-28 with both the new companies and the fix, on simulated data. Section 5a can still say that group information does not clearly improve the ranking: without the two group features, fraud caught changes by at most 0.2 percentage points (seeds 7 and 42).
 
 ## Done
 

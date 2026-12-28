@@ -20,8 +20,8 @@ USE THESE EXACT FACTS, so that all sections agree:
 - Companies split 70% training, 15% validation, 15% test
 - Always say "on simulated data" next to any accuracy figure
 
-WHERE THE FIGURES COME FROM (measured 28 December 2026, after issue 11 and the supplier-name fix in match.py;
-measure again if the data or code changes, for example after issue 13):
+WHERE THE FIGURES COME FROM (measured 28 December 2026, after issues 11 and 13 and the supplier-name fix in match.py;
+measure again if the data or code changes):
 - Section 3: four generated sets of 5,000 payments with BACI prices, seeds 42, 101, 102 and 103
 - Section 6, first table: seed 42, `python src/evaluate.py --repeats 20`, file results_repeated.csv, by_company rows
 - Section 6, second table: results_by_type.csv added up over the same four sets
@@ -153,7 +153,7 @@ All results are on simulated data. We compare TradeGuard with two simple rules a
 
 | Average of 20 splits | Fraud caught | Alerts that were fraud | Honest payments flagged |
 | --- | --- | --- | --- |
-| **TradeGuard** | **98.7%** | **95.6%** | **0.8%** |
+| **TradeGuard** | **98.7%** | **95.7%** | **0.8%** |
 | Our flags without the model | 97.0% | 94.9% | 1.0% |
 | Any payment unmatched after 180 days | 22.5% | 75.2% | 1.2% |
 | Any unmatched payment | 32.4% | 70.8% | 2.3% |
@@ -162,16 +162,16 @@ The two simple rules can find only missing goods, so the next table shows each c
 
 | Share flagged | Payments | TradeGuard | Flags only | 180-day rule |
 | --- | --- | --- | --- | --- |
-| Phantom (should be high) | 245 | **96.3%** | 89.4% | 66.1% |
+| Phantom (should be high) | 245 | **95.5%** | 89.4% | 66.1% |
 | Undervalued, wrong goods, overpriced (should be high) | 297 | 100% | 100% | 1.0% |
 | Honest, arrived late (should be low) | 174 | 0.6% | 0% | 0% |
 | Honest, still waiting (should be low) | 59 | 35.6% | 42.4% | 42.4% |
 
 **What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments without raising more false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. About one in three of the waiting payments is still picked out, so a person must check each alert.
 
-**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.8% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 96.9%.
+**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.7% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 96.9%.
 
-**A harder test.** When linked companies are kept together, so that the test groups are completely new to the model, it still catches 97.4% of fraud on average and flags 0.9% of honest payments. The flags alone catch 96.6% and flag 1.1%. The model can still miss a flagged fraud, so the dashboard always lists every flagged payment, whatever its score.
+**A harder test.** When the companies that we linked are kept together, so that the test groups are completely new to the model, it still catches 98.2% of fraud on average and flags 0.7% of honest payments. The flags alone catch 96.4% and flag 1.1%. The model can still miss a flagged fraud, so the dashboard always lists every flagged payment, whatever its score.
 
 These results show that the method works on cases we designed. They do not predict accuracy on real records.
 
