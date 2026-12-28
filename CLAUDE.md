@@ -136,7 +136,7 @@ Reads: payments, declarations, companies. Writes: `outputs/matches.csv`.
 - [x] Score each candidate: supplier-name similarity (rapidfuzz), invoice similarity, HS code agreement, amount closeness, arrival after payment
 - [x] Keep candidates above a threshold; allow several declarations per payment
 - [ ] Optional: embedding similarity for goods descriptions
-- [x] Report how many messy matches are recovered on the sample (55 of 56 declarations, clean and messy, are linked on the current sample; the one missed has a replaced invoice and a misplaced space in the supplier name, which lowers the name similarity to 0.68, under the 0.75 limit; its payment is still matched through the other four parts)
+- [x] Report how many messy matches are recovered on the sample (all 56 declarations, clean and messy, are linked on the current sample; supplier names are also compared as written, so a misplaced space no longer breaks a match)
 
 Done when: genuine messy matches are found and phantom payments get no match.
 
@@ -269,5 +269,6 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-27 | `alerts.csv` also lists payments to watch: no flag, no matched goods, `risk_score` of 0.4 or more. Columns are unchanged; to count alerts only, keep payment_ids that are in `flags.csv`. `explain.py` also reads matches. The dashboard has a Watch list tab and shows risk as High, Medium or Low | Role 5 |
 | 2026-12-27 | Fixed `evaluate.py --repeats`: companies with a blank `cluster_id` were kept together as one group, so the `by_cluster` figures measured before this were wrong. `scores.csv` and `results.csv` are not affected. `results_repeated.csv` also reports how often honest delays rank below fraud | Role 3 |
 | 2026-12-28 | Issue 11: on-arrival payment dates now vary from 0 to 60 days after delivery and never exceed the snapshot. Sample/full BACI data and issue 8 matching report regenerated. | Role 2 |
+| 2026-12-28 | `match.py` also compares supplier names as written, so a misplaced space ("Indi aSummit") no longer causes a missed match. Columns are unchanged. Paper figures and `docs/data_sources/matching_check.txt` measured again, also after issue 13 | Role 1 |
 | 2026-12-28 | Issue 13: shell groups are connected in eight different ways, company details are typed differently, and some honest companies share a building or a director's name. Only `companies.csv` changes; regenerate `data/`. `network.py` no longer finds every group; see `docs/data_sources/links_check.txt` | Role 5, for Role 2 |
 | 2026-12-28 | `app.py` compares company details with the cleaning rules of `network.py`, so details typed differently are still joined by a line | Role 5 |
