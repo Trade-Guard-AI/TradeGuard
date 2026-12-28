@@ -117,7 +117,7 @@ def test_no_results_can_be_cleared(folder, monkeypatch):
 
 
 def test_low_score_match_is_still_shown(folder, monkeypatch):
-    # Every row in matches.csv is accepted, even below 0.60 (docs/OPEN_ISSUES.md, issue 9).
+    # Every row in matches.csv is accepted, even below 0.60 (docs/DECISIONS.md, number 9).
     page = click(open_page(folder, monkeypatch), "row_P002_button")
     assert "C001" in text(page) and "0.55" in text(page)
 

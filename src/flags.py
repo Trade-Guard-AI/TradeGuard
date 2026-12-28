@@ -30,7 +30,7 @@ MIN_WRONG_VALUE_SHARE = 0.50  # share of declared value held by mismatched decla
 OVERPRICED_ABOVE = 1.5  # times the reference high price per kg
 FULLY_DECLARED = 0.90  # from this share of the payment, the shipment looks complete
 
-# Legal limits for goods to arrive after an advance payment (docs/OPEN_ISSUES.md).
+# Legal limits for goods to arrive after an advance payment (docs/DECISIONS.md).
 LEGAL_DAYS = 180
 LEGAL_MACHINERY_DAYS = 365
 

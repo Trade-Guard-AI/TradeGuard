@@ -1,147 +1,189 @@
 # TradeGuard AI: Design Document
 
 AIconomy International AI Challenge 2026/27, Sri Lanka Edition.
-Shared coding context (schema, rules, repo layout) lives in [`CLAUDE.md`](../CLAUDE.md); this document explains what we are building and why.
+
+This document explains what TradeGuard AI does, how each part works and why we built it this way. All accuracy figures are on simulated data. How the data is made is described in [DATA.md](DATA.md).
 
 ## 1. Summary
 
-TradeGuard AI follows every import payment that leaves Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It matches bank payment reports to customs declarations, checks values against market prices, links related shell companies, ranks every case by fraud risk and explains each alert in plain language.
+TradeGuard AI follows import payments that leave Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong. It matches bank payment reports to customs declarations, checks values against reference prices, links related companies, ranks every payment by fraud risk and explains each alert in plain language.
 
 ## 2. Problem
 
-- Trade misinvoicing is estimated at **USD 4.1 billion a year** for Sri Lanka, average for 2009 to 2017 (Global Financial Integrity). This is the value misinvoiced, not the amount lost.
-- About **USD 715 million** was sent abroad between 2023 and 2026 as advance payments for imports that never arrived (CID investigation).
-- Investigators found **105 companies** that repeatedly changed names and dissolved within about six months.
-- Parliament's Committee on Public Finance found failures by banks, Customs and the Import and Export Control Department in reconciling outward remittances with imports.
-- Since **19 June 2026** (Gazette No. 2493/39), banks must report every import payment to Customs, with the importer's TIN, beneficiary details, amount, invoice number and goods description.
+- About **USD 715 million** was sent abroad between 2023 and 2026 for imports that never arrived, according to the Criminal Investigation Department ([News 1st](https://english.newsfirst.lk/2026/07/22/how-715-million-quietly-left-sri-lanka-billion-rupee-scheme-investigators-say-fooled-the-system)).
+- The money went through **105 companies** that kept changing names and closed after about six months ([Sunday Times](https://www.sundaytimes.lk/260621/news/govt-takes-prompt-action-to-stop-forex-fraud-646962.html)).
+- Trade misinvoicing is estimated at **USD 4.1 billion a year** for Sri Lanka, average for 2009 to 2017 (Global Financial Integrity, reported by the [Sunday Times](https://www.sundaytimes.lk/220710/news/exporters-importers-shift-rs-13-2-trillion-overseas-via-dodgy-invoicing-488561.html)). This is the value misinvoiced, not the amount lost.
+- Since **19 June 2026** (Gazette 2493/39), banks must report import payments to Customs ([Ministry of Finance](https://www.treasury.gov.lk/api/file/04b45c52-3ded-4621-86c7-b8c67455c9d8)). The payment data TradeGuard needs is therefore now being collected.
 
 ## 3. The gap
 
-| | Existing Customs check | TradeGuard |
+| | Check at the border | TradeGuard |
 | --- | --- | --- |
-| Triggered by | A customs declaration being filed | A payment being made |
-| Question asked | Does the payment listed on this declaration exist? | Did the goods for this payment ever arrive, and do they match? |
-| Phantom imports | Never checked: no declaration, no check | Flagged when no matching goods are found within the `no_arrival` cutoff (section 7) |
-| Output | Pass or error | Ranked alerts with reasons |
+| Starts when | A customs declaration is filed | A payment is made |
+| Question asked | Does the payment listed on this declaration exist? | Did the goods for this payment arrive, and do they match? |
+| Goods never arrive | No declaration, so nothing to check | Flagged after a set time |
+| Linked companies | Not visible in one declaration | Grouped and shown together |
+| Result | A decision on one shipment | A ranked list with reasons |
 
-Customs itself said the phantom imports fell outside its remit because it only acts once goods arrive. TradeGuard complements Customs and the Central Bank's Financial Intelligence Unit; it does not replace them.
+TradeGuard is meant to support Customs and the Central Bank, not replace their systems.
 
 ## 4. Records compared
 
-| | Record A: bank payment report | Record B: customs declaration |
+| | Bank payment report | Customs declaration |
 | --- | --- | --- |
 | Shows | Money that left Sri Lanka | Goods that arrived |
-| Key fields | Importer TIN, supplier, account, amount, date, invoice, goods description | Importer TIN, supplier, HS code, goods, quantity, declared value, invoice, origin, arrival date |
+| Key fields | Importer number (TIN), supplier, account, amount, date, payment terms, invoice, goods description, product code | Importer number (TIN), supplier, product code, goods, weight, declared value, invoice, origin, arrival date |
 
-Reference: CEPII BACI HS22 V202601, trade year 2024, supplies USD-per-kg reference ranges, origin countries and official product descriptions. Companies, payments and declarations remain synthetic. Prototype evaluation measures recovery of planted cases, not real-market accuracy. Explicit offline demo mode uses illustrative prices instead.
+Two more tables support the checks: company records (registration date, address, directors, bank account, previous names) and reference prices per product.
 
-## 5. Features
+## 5. Architecture
 
-| # | Feature | Why it needs AI rather than a lookup |
+![Payments and customs declarations are matched, flagged, linked, ranked, explained and shown in a dashboard](images/architecture.png)
+
+| Step | Program | Output |
 | --- | --- | --- |
-| 1 | Payment tracking | Expected arrival time depends on product and route |
-| 2 | Shipment matching | TIN finds the company, but invoices, supplier names and amounts rarely match exactly, and payments and shipments are often many-to-many |
-| 3 | Mismatch flags | No arrival, value gap, wrong goods, abnormal price against market norms |
-| 4 | Shell-company network | Hidden links through shared owners, addresses, accounts and renames |
-| 5 | Risk ranking | Separates normal delays (legally up to 6 months to 2 years) from phantom-import patterns |
-| 6 | Plain-language alerts | Turns scores into reasons an investigator can act on |
-| 7 | Dashboard | Ranked alerts, detail view, network view |
+| 1. Match | `match.py` | Which declarations belong to which payment |
+| 2. Flag | `flags.py` | What looks wrong, with the numbers behind it |
+| 3. Link | `network.py` | Groups of connected companies |
+| 4. Rank | `rank.py` | A risk score from 0 to 1 for every payment |
+| 5. Explain | `explain.py` | One plain-language reason per alert |
+| 6. Dashboard | `app.py` | Alerts, watch list and linked companies |
 
-Example alert: "USD 100,000 paid on 19 June to a supplier in Country X. No matching goods after 220 days. Importer registered 3 weeks before payment and shares an address with 4 other flagged companies."
+Each step is a separate program that reads and writes simple CSV files, so it can be checked, tested or replaced on its own. `run_pipeline.py` runs steps 1 to 5 and the evaluation in order.
 
-## 6. Architecture
+**What uses AI.** The risk ranking is a trained machine-learning model. An optional note on wrong-goods flags is written by a language model. Everything else is text similarity, fixed rules, graph analysis and sentence templates, so it can be traced step by step.
 
-```
-bank payment reports ─┐
-                      ├─> 1 match ─> 2 flag ─> 3 link companies ─> 4 rank ─> 5 explain ─> 6 dashboard
-customs declarations ─┘        ^
-trade price data ──────────────┘ (used by flag)
-```
+## 6. Matching payments to shipments
 
-Each step is a separate Python file with fixed CSV inputs and outputs (see `CLAUDE.md` sections 3 to 5), so all five team members build in parallel against sample data.
+This is the key step: if a real shipment is not found, an honest importer looks like a fraudster.
 
-## 7. Methods
+1. **Candidates.** A payment is compared only with declarations under the same TIN that arrived at a possible time: up to 730 days after the payment, or up to 60 days before it when the payment was made on arrival.
+2. **First pass.** Each pair gets a score from 0 to 1 and is accepted from 0.60.
 
-- **Matching:** filter by importer TIN; score candidate declarations on supplier-name similarity (rapidfuzz, optional embeddings), invoice similarity, HS code agreement, amount closeness and date order; keep matches above a threshold; then a second pass for missing or replaced invoice numbers, which needs a clearly similar supplier plus the same HS code or nearly the same amount; allow one payment to match several declarations.
-- **Flags:** `no_arrival`: a payment with no row in `matches.csv` is flagged when its age on the snapshot date is more than 30 days (paid on arrival, all goods), 365 days (advance, machinery) or 90 days (advance, everything else). Machinery means HS chapter 84 except 8415 (air conditioners), 8418 (fridges), 8450 (washing machines) and 8471 (computers), which use 90 days. Payments within the cutoff get no row. The cutoffs are team choices, not legal limits, though the 365-day machinery cutoff was chosen to equal the usual legal limit; `undervalued` when declared value is far below the amount paid; `wrong_goods` when the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value; `overpriced` when paid USD per kg is above the reference high.
-  - `wrong_goods`: Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
-  - `wrong_goods`: Known limit: goods misdescribed under the correct HS code are not flagged.
-  - `wrong_goods`, optional LLM note (`--llm`, off by default): an LLM (`openai/gpt-oss-120b` on Groq) compares the paid and declared descriptions of payments already flagged, and writes an AI note: "possible typo or misclassification", "descriptions differ" or "unclear", with a short reason. It never adds or removes a flag. Without a key, internet, quota or a valid answer, the rapidfuzz note is used.
-    - Hidden instructions in a description are handled in three ways: the prompt says to ignore them, descriptions that look like instructions are not sent, and a reply that gets either of two check pairs wrong is thrown away.
-    - Why: rapidfuzz compares spelling, so it misses the same goods in other words, such as an official HS description against a trade name.
-    - Test results: on two generated sets of 5,000 payments with trade-style wording and one-digit HS typos added, using only payments flagged `wrong_goods`, it labelled 170 of 193 typos (88%) and 286 of 291 planted wrong goods (98%) correctly. The rapidfuzz note labelled 0 and 291. On 113 separate description pairs the LLM got 112 right, rapidfuzz 63. These figures are for the current prompt (version 2), with all defences against hidden instructions on; they threw away none of the 47 replies in the payment test. The first, less strict prompt got 175 typos, 285 wrong goods and 111 pairs right; repeating its 113 pairs changed 1 answer. We wrote the pairs, the trade wording and the typos ourselves, so these results are likely optimistic and say nothing about real records.
-    - Known limits: about 12% of typos were missed, and about 2% of the planted wrong goods were called a typo, all closely related goods, so the note is a hint and never a reason to drop a flag; answers can change slightly between runs, so they are saved; no defence against hidden instructions is complete, so a cleverly written description could still influence a note, but not a flag.
-- **Network:** a graph of companies, built with NetworkX.
-  - Links: two companies are linked if they share a bank account or a previous name, or if one's previous name is the other's current name. An address and a director link them only when both are shared; one of these alone is not enough, because unrelated firms share buildings and unrelated people share names.
-  - Clusters: connected groups of linked companies. Address-and-director links are dropped from a cluster where they would join two groups that each have at least 3 companies linked by accounts or names. Every company gets a row; an unlinked one has a blank `cluster_id` and `link_reasons`, size 1 and count 0. Several `link_reasons`, directors or previous names in one field are separated by `;`.
-  - `linked_flagged_count`: other companies in the cluster with at least one `no_arrival` flag, not counting the company itself. Other flag types are not counted, because they say little about risk: in two generated sets of 5,000 payments, about 70% of honest companies had a flag of any type, but only about 19% had a `no_arrival` flag.
-  - Known limits: shell companies sharing only an address or only a director are missed, and family firms sharing both are grouped.
-- **Risk ranking:** a scikit-learn model (gradient boosting, or Isolation Forest if labels are too few) on features such as days since payment versus expected transit, value ratio, price ratio, company age at payment, cluster size and flagged neighbours.
-- **Explanations:** templates filled with the numbers behind each flag; optional LLM rewording without new facts.
+   | Evidence | Weight |
+   | --- | --- |
+   | Invoice number | 50% |
+   | Supplier name | 30% |
+   | Product code | 10% |
+   | Amount | 10% |
 
-## 8. Data
+3. **Second pass.** For declarations whose invoice number is missing or was replaced, the invoice is ignored. The supplier name must be clearly similar, and the product code must agree or the amount must be nearly the same.
+4. **Split shipments.** One payment can match several declarations.
 
-Synthetic, because real records are confidential. Sizes, planted cases, snapshot date and split rules are fixed in `CLAUDE.md` section 2. Key points:
+**Why these weights?** Product code and amount count little on purpose. Undervalued or wrong goods must still be matched, or they would be mistaken for goods that never arrived.
 
-- About 5,000 payments over 2024 to 2026, about 15% fraud across four types, about 6% legitimate delays.
-- About 20% of genuine matches are deliberately messy.
-- Train/test split by company, so the model cannot memorise a shell company.
+| On four simulated sets of 5,000 payments | Same invoice number only | TradeGuard |
+| --- | --- | --- |
+| Messy declarations linked correctly | 8.5% | **98.5%** |
+| All declarations linked correctly | 66.3% | **99.4%** |
+| Goods arrived but were not found | 16.1% | **0.1%** |
+| Phantom payments (goods never came) wrongly matched | 0 of 1,000 | 0 of 1,000 |
 
-## 9. Evaluation
+**Known limits**
 
-- **Metrics:** recall on fraud cases at a fixed false-positive rate; precision; results per fraud type.
-- **Baselines:** (a) flag any payment unmatched after 180 days; (b) flag any unmatched payment.
-- **Success:** catches most planted fraud with few false alarms on legitimate delays, and clearly beats both baselines.
-- **Honesty:** results are on synthetic data; real-world accuracy needs a pilot with real records.
+- Our simulated payments include a product code, but banks must report only a description. Without the code, correct links fall from 99.4% to 85.8%.
+- A false "pay on arrival" payment could be linked to a recent, unclaimed shipment from the same supplier.
 
-## 10. Responsible AI and limitations
+## 7. Flags
 
-- Decision support for investigators, never an automatic accusation; every alert shows its reasons.
-- Synthetic data cannot capture every real fraud pattern; fraudsters adapt.
-- Deployment needs Customs or the Central Bank, who hold the real data.
-- The optional LLM note sends goods descriptions and HS codes to an outside company (Groq); names, TINs and amounts are never sent. With real records this needs permission from the data owner first, or a model run on their own computers. Every AI note is marked as one, and it never decides a flag.
-- Based on publicly available information; government agencies may have internal tools we cannot see.
-
-## 11. Deliverables
-
-| Deliverable | Content |
+| Flag | Raised when |
 | --- | --- |
-| Prototype | Pipeline plus Streamlit dashboard, runnable from `run_pipeline.py` |
-| Concept paper (3 to 5 pages) | 1 Problem; 2 Existing systems and gap; 3 Solution and architecture; 4 Dataset; 5a Flags and network method; 5b Risk-ranking method; 6 Results; 7 Impact; 8 Responsible AI and generative AI disclosure; 9 Next steps |
-| Video (max 10 min) | Problem, solution, data, demo, results, impact, team; each person edits their own clip, Role 3 stitches |
+| No arrival | No matching goods after 90 days (advance payment), 365 days (advance payment for machinery) or 30 days (payment on arrival) |
+| Undervalued | Total declared value is below 50% of the amount paid |
+| Wrong goods | At least half of the declared value is a different product: a different product family (first four digits of the code), or the same family with a different code and a clearly different description |
+| Overpriced | Price per kilogram is more than 1.5 times the top of the reference range |
 
-## 12. Roles
+- **The limits are team choices.** By law, most goods have 180 days to arrive after an advance payment, and machinery has 365 days ([Gazette 1739/3](https://faolex.fao.org/docs/pdf/srl207782.pdf)). A flag at 90 days is an early warning, not proof that a rule was broken.
+- **Machinery** means product chapter 84, except air conditioners, fridges, washing machines and computers, which use 90 days.
+- **Codes before descriptions.** Product codes decide the duty, while descriptions are free text and vary for the same product. Goods described falsely under the correct code are therefore not flagged.
 
-| Role | Code | Paper | Video |
+### Optional AI note
+
+For payments already flagged as wrong goods, a language model (gpt-oss-120b, run by Groq) can judge whether the two descriptions may mean the same product. It is off by default, is always marked "AI note", and never adds, removes or changes a flag or a score.
+
+- **What is sent:** only goods descriptions and product codes. Names, TINs and amounts are never sent.
+- **If it is unavailable:** a simple spelling comparison is used instead, and the pipeline carries on.
+- **Hidden instructions:** a description could try to give the model orders. The model is told to ignore them, text that looks like instructions is not sent, and a reply that gets either of two check questions wrong is discarded. This lowers the risk but cannot remove it.
+- **Test:** on two simulated sets with product-code typos and trade-style wording added, it recognised 170 of 193 typos (88%) and 286 of 291 planted wrong goods (98%). We wrote the test wording ourselves, so this is likely optimistic.
+
+## 8. Company network
+
+A fraudster can close one company and continue with another. TradeGuard draws a graph in which each company is a point, and links two companies when they share:
+
+- a bank account, or
+- a former name, or one's former name is the other's current name, or
+- both an address and a director.
+
+Connected companies form a group, and each company shows how many others in its group have a no-arrival flag.
+
+**Why not link on an address or a director alone?** Unrelated firms share buildings, and unrelated people share names.
+
+| In five simulated sets | Shell companies linked | Honest companies linked |
+| --- | --- | --- |
+| Our rule | 142 of 200 (71%) | 0 of 2,300 |
+| Address or director alone also counts | 195 of 200 | 339 of 2,300 |
+
+We chose fewer false links. The cost is that shell companies sharing only an address or only a director are missed, and an honest family firm sharing both would be grouped. Group information did not clearly improve the ranking in our tests; its main use is to show investigators who is connected.
+
+## 9. Risk ranking
+
+A gradient boosting model (scikit-learn) gives every payment a score from 0 to 1. It combines many small decision trees, handles missing values such as the declared value of goods that never came, and needs no special hardware.
+
+**What it looks at**
+
+- whether goods were found, and how late they are compared with the usual time for that country and type of payment
+- the declared value compared with the amount paid, and the price compared with the reference range
+- the company's age when it paid
+- the size of its linked group, and flagged companies in it
+- the four flags
+
+**Keeping the test fair.** Whole companies are split: 70% for training, 15% for choosing the alert cutoff and 15% for testing. A company the model has learned from is never used to test it. The cutoff allows at most 1% of honest payments in the second group to be flagged.
+
+## 10. Explanations and dashboard
+
+- **Reasons** come from sentence templates filled with the numbers behind each flag: amount, days, value gap, price ratio, company age and linked companies. No facts are generated.
+- **Alerts** lists every flagged payment, whatever its score, with the riskiest first.
+- **Watch list** shows payments with no flag yet, no matching goods and a risk score of 0.4 or more.
+- **Linked companies** shows which details connect a group and how much money needs checking.
+
+Example alert: "USD 9,882 was paid to a supplier in India on 20 November 2024. No matching goods were found after 741 days. The importer was registered 301 days before the payment. It is linked to 4 other companies by bank account. No matching goods were found for payments by 4 of them." (simulated data)
+
+## 11. Evaluation
+
+We compare TradeGuard with its own flags without the model, and with two simple rules. The figures are averages of 20 random company splits of 5,000 simulated payments.
+
+| Method | Fraud caught | Alerts that were fraud | Honest payments flagged |
 | --- | --- | --- | --- |
-| 1. Matching | match.py, repo, submission | 3, 9 | 1:30 to 3:30 |
-| 2. Data | generate_data.py | 2, 4 | 3:30 to 5:15 |
-| 3. Ranking and evaluation | rank.py, evaluate.py | 5b, 6 | 7:15 to 9:00, stitching |
-| 4. Flags, network, integration | flags.py, network.py, run_pipeline.py | 5a, 8 | 5:15 to 7:15 |
-| 5. Dashboard and explanations | app.py, explain.py | 1, 7, formatting | 0:00 to 1:30, 9:00 to 9:30 |
+| **TradeGuard** | **98.7%** | **95.7%** | **0.8%** |
+| Our flags without the model | 97.0% | 94.9% | 1.0% |
+| Any payment unmatched after 180 days | 22.5% | 75.2% | 1.2% |
+| Any unmatched payment | 32.4% | 70.8% | 2.3% |
 
-## 13. Schedule
+![Share of payments flagged in each case, for TradeGuard, the flags alone and a 180-day rule (simulated data)](images/results.png)
 
-- **Tonight:** pick roles; freeze schema and intermediate files; commit the walking skeleton (all nine stubs run end to end); share samples.
-- **Day 1:** build modules on samples; full dataset at 2 pm; feature freeze and evaluation results at 8 pm; draft paper sections at night.
-- **Day 2:** bug fixes only; paper draft at 12 pm; clips due at 3 pm; final video and paper at 6 pm; submit in the evening.
+- **The flags do most of the work.** The model adds most on missing goods, where it finds more phantom payments than the flags alone.
+- **Honest delays rank lower.** An honest late or waiting payment scored below a fraudulent one in 99.7% of pairs.
+- **New groups.** On linked company groups the model had never seen, it caught 98.2% of fraud and flagged 0.7% of honest payments.
+- **Main weakness.** About a third of honest payments still waiting for goods are also flagged (35.6%).
+- **A harder test.** No simulated phantom payment is 181 to 399 days old, which makes honest waits easier to recognise. With this gap filled, TradeGuard still caught 98.0% of fraud and flagged 0.9% of honest payments, but it flagged 51.5% of the honest waiting payments, against 39.4% for the flags alone.
 
-## 14. Risks
+### AI we tested and rejected
 
-| Risk | Fallback |
-| --- | --- |
-| Schema not agreed tonight | Role 1 decides at 11 pm; `CLAUDE.md` schema is the default |
-| Full dataset late | Continue on samples; evaluate on whatever exists at 6 pm |
-| Embedding matching slow or weak | Fuzzy matching only |
-| LLM note unavailable (no key, internet or quota) | The rapidfuzz note is used automatically |
-| Dashboard not connected by 8 pm | Notebook output plus static screenshots |
-| Paper over 5 pages | Cut sections 2 and 7 first |
+- **Predicting arrival times:** a trained model was no better than the usual time for each country.
+- **Comparing descriptions by meaning:** a small language model missed 27 of 30 similar but different goods, such as cotton and polyester.
 
-## 15. Maintaining CLAUDE.md
+## 12. Responsible AI and limits
 
-`CLAUDE.md` is the single source of shared context for the team and for Claude Code.
+- **People decide.** A flag is a reason to check a payment, not proof of fraud. TradeGuard never accuses a company or blocks a payment.
+- **Simulated data.** It cannot capture every real fraud pattern, and fraudsters adapt. Results on real records may be worse.
+- **Fairness.** The ranking uses company age and links, so an honest new business or family firm could rank too high. False alarms must be checked for these groups before real use.
+- **Privacy.** The project contains no real company or payment records. A real system should run inside the agency that owns the data, and no real description should go to an outside service without its permission.
+- **Public information only.** Agencies may have internal tools we cannot see.
 
-- It holds: project summary, data rules, frozen schema, repo layout, module contracts, team rules, stack, scope and a change log.
-- Whoever changes a shared decision (schema, file names, run commands, thresholds others rely on) updates `CLAUDE.md` in the **same commit** and adds a change-log line.
-- Everyone reads the change log after each `git pull`.
-- This design document explains the why; `CLAUDE.md` is the rulebook for code. If they disagree, fix both and tell the group.
+## 13. Next steps
+
+1. **Pilot with real records** under a data-sharing agreement, and compare the alerts with known cases.
+2. **Set the limits with investigators,** using real transit times and officers' workload.
+3. **Strengthen matching** so that it works from descriptions when there is no product code.
+4. **Learn from decisions:** each alert an officer confirms or dismisses becomes a new example.
+5. **Prepare for safe use** with access control, a log of who viewed each alert, a data-protection review and regular checks for unfair false alarms.
