@@ -86,7 +86,6 @@ The repo starts with this file, `README.md`, `requirements.txt`, `.gitignore`, `
 tradeguard/
   CLAUDE.md              # this file
   docs/DESIGN.md         # full design
-  docs/CONCEPT_PAPER.md  # concept paper; each role writes its own section
   README.md              # setup, run commands, who owns which file
   requirements.txt
   .env.example           # copy to .env and add a Groq key; only needed for --llm
@@ -272,4 +271,5 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-28 | `match.py` also compares supplier names as written, so a misplaced space ("Indi aSummit") no longer causes a missed match. Columns are unchanged. Paper figures and `docs/data_sources/matching_check.txt` measured again, also after issue 13 | Role 1 |
 | 2026-12-28 | Issue 13: shell groups are connected in eight different ways, company details are typed differently, and some honest companies share a building or a director's name. Only `companies.csv` changes; regenerate `data/`. `network.py` no longer finds every group; see `docs/data_sources/links_check.txt` | Role 5, for Role 2 |
 | 2026-12-28 | `app.py` compares company details with the cleaning rules of `network.py`, so details typed differently are still joined by a line | Role 5 |
-| 2026-12-28 | Paper: section 6 now states that no simulated phantom payment is 181 to 399 days old, and what changes when that gap is filled (issue 15). Diagram and dashboard picture are in `docs/images/`. No code, data or columns changed | Role 1 |
+| 2026-12-28 | Paper: section 6 now states that no simulated phantom payment is 181 to 399 days old, and what changes when that gap is filled (issue 15). No code, data or columns changed | Role 1 |
+| 2026-12-28 | The concept paper is no longer in the repo. The team edits one shared Word file, which Role 1 shares. `docs/CONCEPT_PAPER.md` and `docs/VIDEO_ROLE1.md` were removed; the last versions are in the Git history | Role 1 |

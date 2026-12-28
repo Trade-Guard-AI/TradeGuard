@@ -4,7 +4,6 @@ Follows every import payment leaving Sri Lanka and flags the ones whose goods ne
 
 - Team rules, schema and module contracts: [`CLAUDE.md`](CLAUDE.md)
 - Full design: [`docs/DESIGN.md`](docs/DESIGN.md)
-- Concept paper: [`docs/CONCEPT_PAPER.md`](docs/CONCEPT_PAPER.md)
 
 ## Setup
 
