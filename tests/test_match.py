@@ -282,6 +282,15 @@ def test_early_goods_need_the_same_supplier_or_invoice():
     assert not run([rice_payment()], [{**old_shipment, "invoice_no": "PRM-118"}]).empty
 
 
+def test_a_misplaced_space_in_the_supplier_name_still_matches():
+    # Without an invoice, only the supplier name can link goods that came before the payment.
+    result = run(
+        [payment(supplier_name="India Summit Goods Ltd", payment_terms="on_arrival", payment_date="2025-03-20")],
+        [declaration(supplier_name="Indi aSummit Goods Ltd", invoice_no="")],
+    )
+    assert pairs(result) == {("P001", "C001")}
+
+
 def test_early_goods_go_to_the_payment_with_their_invoice():
     # A second payment must not borrow a shipment that belongs to another payment.
     result = run(

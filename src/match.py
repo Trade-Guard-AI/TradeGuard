@@ -63,11 +63,15 @@ def invoice_similarity(a, b):
 
 
 def supplier_similarity(a, b):
-    """0 to 1: how alike two names are, ignoring case, punctuation and word order."""
+    """0 to 1: how alike two names are, ignoring case, punctuation and word order.
+
+    The names are also compared as written, because a misplaced space
+    ("Indi aSummit") breaks the words and makes the word-order check fail.
+    """
     a, b = utils.default_process(a), utils.default_process(b)
     if a == "" or b == "":
         return 0.0
-    return fuzz.token_sort_ratio(a, b) / 100
+    return max(fuzz.token_sort_ratio(a, b), fuzz.ratio(a, b)) / 100
 
 
 def amount_similarity(paid, declared):

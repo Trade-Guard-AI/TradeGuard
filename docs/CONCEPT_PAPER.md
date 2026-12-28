@@ -20,15 +20,14 @@ USE THESE EXACT FACTS, so that all sections agree:
 - Companies split 70% training, 15% validation, 15% test
 - Always say "on simulated data" next to any accuracy figure
 
-WHERE THE FIGURES COME FROM (measured 27 December 2026; measure again if the data or code changes):
+WHERE THE FIGURES COME FROM (measured 28 December 2026, after issue 11 and the supplier-name fix in match.py;
+measure again if the data or code changes, for example after issue 13):
 - Section 3: four generated sets of 5,000 payments with BACI prices, seeds 42, 101, 102 and 103
 - Section 6, first table: seed 42, `python src/evaluate.py --repeats 20`, file results_repeated.csv, by_company rows
 - Section 6, second table: results_by_type.csv added up over the same four sets
-- Section 6, linked companies: results_repeated.csv, by_cluster rows, seed 42. Corrected on 27 December: the earlier 84.8%
-  came from a bug that kept all unlinked companies together as one group
+- Section 6, linked companies: results_repeated.csv, by_cluster rows, seed 42
 - Section 6, ranking of honest delays: results_repeated.csv, by_company, delays_below_fraud_mean and
   waiting_below_phantom_mean, seed 42
-- All Section 6 figures must be measured again on the final data (issue 11)
 -->
 
 # TradeGuard AI: Following the Money Until the Goods Arrive
@@ -93,12 +92,12 @@ Each step is a separate program that reads and writes simple tables, so any step
 
 | On simulated data | Same invoice number only | TradeGuard |
 | --- | --- | --- |
-| Messy declarations linked correctly | 8.8% | **97.0%** |
-| All declarations linked correctly | 66.4% | **98.9%** |
-| Payments whose goods arrived but were not found | 16.0% | **0.3%** |
+| Messy declarations linked correctly | 8.5% | **98.5%** |
+| All declarations linked correctly | 66.3% | **99.4%** |
+| Payments whose goods arrived but were not found | 16.1% | **0.1%** |
 | Phantom payments wrongly given a shipment | 0 of 1,000 | 0 of 1,000 |
 
-We designed the errors ourselves, so real records may be harder. Two limits are known. Our simulated payments include a product code, but banks are required to report only a description of the goods; without the code, correct links fall from 98.9% to 85.6%. Also, a false "pay on arrival" payment could be linked to a recent, unclaimed shipment from the same supplier.
+We designed the errors ourselves, so real records may be harder. Two limits are known. Our simulated payments include a product code, but banks are required to report only a description of the goods; without the code, correct links fall from 99.4% to 85.8%. Also, a false "pay on arrival" payment could be linked to a recent, unclaimed shipment from the same supplier.
 
 ## 4. Dataset
 
@@ -113,7 +112,7 @@ Real bank and customs records are confidential, so **all companies, payments and
 
 We planted known cases so that accuracy can be measured: 250 phantom payments, 200 undervalued, 150 with the wrong goods and 150 overpriced, which is 15% of all payments. The honest payments include hard cases too: 300 that arrived very late, 100 still waiting for goods after 60 to 364 days, and 50 made in the last few days.
 
-On-arrival payments are dated 0–60 days after delivery and never beyond the snapshot. Of the phantoms, 80 were paid 60–180 days before the snapshot. Thirty honest delayed payments have goods arriving after one to two years. Older honest outstanding payments remain evaluation negatives, while the 50 recent open payments are excluded. Companies are split 70% for training, 15% for validation and 15% for testing.
+Payments on arrival are dated 0 to 60 days after delivery. Of the phantom payments, 80 were made only 60 to 180 days before 1 December 2026, so they look like honest waits. Of the very late arrivals, 30 took one to two years. Section 5b explains how the data is split for testing.
 
 About 20% of the payments whose goods arrived are deliberately messy, with misspelt suppliers, missing or replaced invoice numbers, and split shipments. The answers are kept in a separate file. The matching, flag and network programs never read it, and the ranking model learns only from the training companies.
 
@@ -154,25 +153,25 @@ All results are on simulated data. We compare TradeGuard with two simple rules a
 
 | Average of 20 splits | Fraud caught | Alerts that were fraud | Honest payments flagged |
 | --- | --- | --- | --- |
-| **TradeGuard** | **98.0%** | **96.0%** | **0.8%** |
-| Our flags without the model | 96.9% | 93.2% | 1.3% |
-| Any payment unmatched after 180 days | 22.9% | 73.6% | 1.4% |
-| Any unmatched payment | 33.7% | 69.2% | 2.7% |
+| **TradeGuard** | **98.7%** | **95.6%** | **0.8%** |
+| Our flags without the model | 97.0% | 94.9% | 1.0% |
+| Any payment unmatched after 180 days | 22.5% | 75.2% | 1.2% |
+| Any unmatched payment | 32.4% | 70.8% | 2.3% |
 
 The two simple rules can find only missing goods, so the next table shows each case separately. It adds up the test companies of four simulated sets:
 
 | Share flagged | Payments | TradeGuard | Flags only | 180-day rule |
 | --- | --- | --- | --- | --- |
-| Phantom (should be high) | 243 | **97.1%** | 88.5% | 67.5% |
-| Undervalued, wrong goods, overpriced (should be high) | 302 | 99.0% | 100% | 1.7% |
-| Honest, arrived late (should be low) | 178 | 0% | 0% | 0% |
-| Honest, still waiting (should be low) | 65 | **20.0%** | 41.5% | 50.8% |
+| Phantom (should be high) | 245 | **96.3%** | 89.4% | 66.1% |
+| Undervalued, wrong goods, overpriced (should be high) | 297 | 100% | 100% | 1.0% |
+| Honest, arrived late (should be low) | 174 | 0.6% | 0% | 0% |
+| Honest, still waiting (should be low) | 59 | 35.6% | 42.4% | 42.4% |
 
-**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments and halves the false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. One in five of the waiting importers is still picked out, so a person must check each alert.
+**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments without raising more false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. About one in three of the waiting payments is still picked out, so a person must check each alert.
 
-**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.4% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 94.9%.
+**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.8% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 96.9%.
 
-**A harder test.** When linked companies are kept together, so that the test groups are completely new to the model, it still catches 96.9% of fraud on average and flags 0.6% of honest payments. The flags alone catch 97.4% and flag 1.3%. The model can still miss a flagged fraud, so the dashboard always lists every flagged payment, whatever its score.
+**A harder test.** When linked companies are kept together, so that the test groups are completely new to the model, it still catches 97.4% of fraud on average and flags 0.9% of honest payments. The flags alone catch 96.6% and flag 1.1%. The model can still miss a flagged fraud, so the dashboard always lists every flagged payment, whatever its score.
 
 These results show that the method works on cases we designed. They do not predict accuracy on real records.
 
@@ -209,19 +208,19 @@ We tested the note on two simulated sets of 5,000 payments (BACI prices, seeds 7
 
 **Privacy.** We used no real company or payment records. A real system should run inside the agency that owns the data. Real descriptions must not be sent to an outside service, such as Groq, without the data owner's permission.
 
-**Generative AI disclosure.** We used Claude Code (Anthropic) to help write and test program code, write test descriptions, measure results, check sources and draft this paper. The team is responsible for all of its content. **[TO CONFIRM: each member adds any other AI tool they used for code, text, images or video.]**
+**Generative AI disclosure.** We used Claude Code (Anthropic) to help write and test program code, write test descriptions, measure results, check sources and draft this paper. The team is responsible for all of its content. The language models we tested as part of the product are described above.
 
 <!--
 The arrival-time model was trained on one set and tested on the other, both ways.
-TO CONFIRM BEFORE SUBMITTING: every member adds any other AI tool they used (for code, text, images or video)
-to the disclosure above, and checks that the sentence is true for their own work.
+The disclosure names Claude Code because it is the only AI tool the repo shows. If anyone used another one (for code,
+text, images or video), add it to the sentence above before submitting.
 -->
 
 ## 9. Next steps
 
 1. **Pilot with real records.** Since 19 June 2026, banks must report import payments to Customs (Gazette 2493/39), so the payment data that TradeGuard needs is now being collected. Under a data-sharing agreement with Customs or the Central Bank, we would first run it on past records and compare its alerts with cases that are already known.
 2. **Set the limits with investigators.** Our matching limits and waiting times are team choices tested on simulated data. Real records would show how long each product and route takes, and how many alerts officers can handle.
-3. **Learn from decisions.** Each alert that an officer confirms or dismisses would become a labelled example, which should help the model recognise new shell groups.
+3. **Learn from decisions.** Each alert that an officer confirms or dismisses would become a labelled example, which should help the model learn from real cases.
 4. **Strengthen matching.** Because banks report a description and not a product code, the system must work out the code from the description, or compare descriptions by meaning. The small language model we tried was not accurate enough (Section 8), so this needs a stronger one. We would also ask for stronger evidence when a "pay on arrival" payment follows its goods.
 5. **Prepare for safe use.** Before any live use, the system needs access control, a record of who viewed each alert, a data-protection review and regular checks for unfair false alarms.
 
