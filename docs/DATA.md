@@ -72,13 +72,12 @@ the official names.
 
 - Snapshot: 2026-12-01. Arrived declarations never lie beyond this date.
 - Transit times are simulation assumptions. The matcher accepts arrivals up to 730 days after payment.
-- `on_arrival` payments are dated on arrival. Open payments are advance payments
+- `on_arrival` payments are dated 0–60 days after arrival and capped at the snapshot. Open payments are advance payments
   made in the last five days, with no declaration yet; they are not fraud.
 - Full-size runs produce 500 firms, including 40 shells in eight linked groups.
-- Company-level 70/30 train/test splitting belongs to ranking/evaluation; this
+- Company-level 70/15/15 train/test splitting belongs to ranking/evaluation; this
   script does not add a split column to the frozen input schema.
-- `run_pipeline.py` does not exist yet, so full pipeline verification is pending
-  Role 4's implementation. The generator and existing matcher can run separately.
+- Run the integrated pipeline on samples before each push.
 
 ## Shipment sizes and messy records
 
@@ -109,7 +108,7 @@ exported to the model's input CSVs. `labels.csv` remains evaluation-only.
 ## Remaining work
 
 1. Coordinate delay/transit assumptions with Roles 1 and 4.
-2. Run the integrated pipeline once available, then commit reviewed samples.
+2. Role 3 must remeasure paper evaluation figures on the final data. Issue 13 remains optional follow-up.
 
 Real-world detection validation still needs authorized bank/customs records.
 
@@ -121,7 +120,7 @@ or heavy machinery. Their goods have not arrived by the snapshot. Of the
 250 phantoms, 80 are aged 60–180 days. Of the 300 completed honest delays,
 30 have transit times of 366–730 days including any split consignments.
 
-Proposed encoding pending Role 3 confirmation: older outstanding advances have
+Encoding confirmed by Role 3: older outstanding advances have
 fraud_type=none, is_legitimate_delay=True and is_open=False. The 50 recent open
 payments keep is_open=True. This keeps honest older waits in the false-positive
 denominator. A baseline using known arrivals and age strictly above 180 days
