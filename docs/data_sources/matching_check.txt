@@ -1,0 +1,33 @@
+Matching diagnostic after generator review
+Source: BACI_HS22_Y2024_V202601.csv; seed: 42.
+Expected links recorded in memory before corruption; labels.csv is not read.
+Recovery is correct declaration-payment pairs / expected pairs.
+This is a synthetic matching diagnostic, not real-world fraud accuracy.
+
+samples: 50 payments; 56 declarations
+180-day rule (known arrivals): 2/3 phantoms; 1 honest alerts (open window excluded)
+180-day rule (matcher output): 2/3 phantoms; 2 honest alerts (open window excluded)
+Maximum payment USD 494,362.16; maximum declaration weight kg 50,000.000000
+Maximum diamond shipment weight kg 0.260528
+exact_TIN_invoice: incorrect assignments 0
+  clean: 35/35 correct (100.0%); missing 0
+  messy: 2/21 correct (9.5%); missing 19
+  all: 37/56 correct (66.1%); missing 19
+current_matcher: incorrect assignments 0
+  clean: 35/35 correct (100.0%); missing 0
+  messy: 20/21 correct (95.2%); missing 1
+  all: 55/56 correct (98.2%); missing 1
+
+data: 5000 payments; 5828 declarations
+180-day rule (known arrivals): 170/250 phantoms; 50 honest alerts (open window excluded)
+180-day rule (matcher output): 170/250 phantoms; 59 honest alerts (open window excluded)
+Maximum payment USD 499,588.51; maximum declaration weight kg 50,000.000000
+Maximum diamond shipment weight kg 0.350887
+exact_TIN_invoice: incorrect assignments 3
+  clean: 3680/3680 correct (100.0%); missing 0
+  messy: 178/2148 correct (8.3%); missing 1970
+  all: 3858/5828 correct (66.2%); missing 1970
+current_matcher: incorrect assignments 0
+  clean: 3680/3680 correct (100.0%); missing 0
+  messy: 2092/2148 correct (97.4%); missing 56
+  all: 5772/5828 correct (99.0%); missing 56

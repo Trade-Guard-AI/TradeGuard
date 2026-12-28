@@ -51,7 +51,10 @@ def test_payment_links_dates_and_fraud_signals():
         payments, on="payment_id", suffixes=("_dec", "_pay"), validate="many_to_one")
     assert len(linked) == len(declarations)
     delay = (pd.to_datetime(linked.arrival_date) - pd.to_datetime(linked.payment_date)).dt.days
-    assert delay.between(0, 730).all()
+    on_arrival = linked.payment_terms.eq("on_arrival")
+    assert delay[on_arrival].between(-60, 0).all()
+    assert delay[on_arrival].lt(0).any()
+    assert delay[~on_arrival].between(0, 730).all()
     assert delay.gt(365).any()
     assert linked.importer_tin_dec.eq(linked.importer_tin_pay).all()
     arrived_ids = set(linked.payment_id)

@@ -1,0 +1,7 @@
+All companies, payments and declarations are synthetic.
+BACI unit values from BACI_HS22_Y2024_V202601.csv; country codes: country_codes_V202601.csv. Product descriptions: product_codes_HS22_V202601.csv.
+Seed: 42; snapshot: 2026-12-01; payments: 5000.
+Simulated timing includes outstanding honest orders and some arrivals 366-730 days after payment.
+Shipment assumptions: USD 5,000-500,000 target budgets, at most 50,000 kg, six-decimal weights.
+Messiness includes OCR, missing/reissued invoices, name edits and unequal split consignments.
+No train/test assignment is generated; evaluation must split by company TIN.

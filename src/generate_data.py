@@ -300,7 +300,7 @@ def generate_tables(count, seed, references, descriptions, *, truth=None):
         terms = "advance" if case in {"phantom", "open", "waiting", "legitimate_delay"} else rng.choice(["advance", "on_arrival"])
         arrival = paid + timedelta(days=duration)
         if terms == "on_arrival":
-            paid = arrival  # Existing matcher requires payment <= arrival.
+            paid = arrival + timedelta(days=rng.randint(0, min(60, (SNAPSHOT - arrival).days)))
         first_payment[company["tin"]] = min(first_payment.get(company["tin"], paid), paid)
         unit_price = rng.uniform(product["low_usd_per_kg"], product["high_usd_per_kg"])
         if case == "overpriced":

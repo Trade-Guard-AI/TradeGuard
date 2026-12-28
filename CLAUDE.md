@@ -21,7 +21,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 - **Split:** by company (each importer TIN is entirely in one group), 70% training, 15% validation, 15% test. The model learns from training, the alert cutoff is chosen on validation, and results are reported on test. Never split payments randomly. `split_by_company` in `rank.py` makes the split.
 - **Size parameter:** `generate_data.py --payments N` (default 5000; sample run uses 50).
 - **Reference source:** use `--baci PATH --countries PATH --products PATH` with matching annual trade, country-code and product-code files. The current source is BACI HS22 V202601, trade year 2024. `--demo-prices` remains an explicit offline alternative with illustrative prices. See `docs/DATA.md` for commands and limitations. Keep synthetic-data disclosure in documentation; generated CSV values use neutral names and IDs. Evaluation measures performance on planted cases, not real-market accuracy.
-- **Current simulation timing:** `on_arrival` payments use the arrival date. Most completed delays are 120–338 days. A smaller group arrives after 366–730 days, within the matcher's 730-day limit. These are simulation assumptions, not legal deadlines or verified route times.
+- **Current simulation timing:** `on_arrival` payments are dated 0–60 days after arrival, bounded by the snapshot date. Most completed delays are 120–338 days. A smaller group arrives after 366–730 days, within the matcher's 730-day limit. These are simulation assumptions, not legal deadlines or verified route times.
 
 ### Target sizes (full run)
 
@@ -266,3 +266,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Added `explain.py` and `app.py`. `explain.py` also reads companies; `app.py` also reads flags and matches. No columns changed. `requirements.txt` now needs streamlit 1.65 or later | Role 5 |
 | 2026-12-27 | `alerts.csv` also lists payments to watch: no flag, no matched goods, `risk_score` of 0.4 or more. Columns are unchanged; to count alerts only, keep payment_ids that are in `flags.csv`. `explain.py` also reads matches. The dashboard has a Watch list tab and shows risk as High, Medium or Low | Role 5 |
 | 2026-12-27 | Fixed `evaluate.py --repeats`: companies with a blank `cluster_id` were kept together as one group, so the `by_cluster` figures measured before this were wrong. `scores.csv` and `results.csv` are not affected. `results_repeated.csv` also reports how often honest delays rank below fraud | Role 3 |
+| 2026-12-28 | Issue 11: on-arrival payment dates now vary from 0 to 60 days after delivery and never exceed the snapshot. Sample/full BACI data and issue 8 matching report regenerated. | Role 2 |
