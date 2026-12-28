@@ -24,7 +24,11 @@ WHERE THE FIGURES COME FROM (measured 27 December 2026; measure again if the dat
 - Section 3: four generated sets of 5,000 payments with BACI prices, seeds 42, 101, 102 and 103
 - Section 6, first table: seed 42, `python src/evaluate.py --repeats 20`, file results_repeated.csv, by_company rows
 - Section 6, second table: results_by_type.csv added up over the same four sets
-- Section 6, linked companies: results_repeated.csv, by_cluster rows
+- Section 6, linked companies: results_repeated.csv, by_cluster rows, seed 42. Corrected on 27 December: the earlier 84.8%
+  came from a bug that kept all unlinked companies together as one group
+- Section 6, ranking of honest delays: results_repeated.csv, by_company, delays_below_fraud_mean and
+  waiting_below_phantom_mean, seed 42
+- All Section 6 figures must be measured again on the final data (issue 11)
 -->
 
 # TradeGuard AI: Following the Money Until the Goods Arrive
@@ -136,7 +140,7 @@ In five simulated sets of 5,000 payments (BACI prices, seeds 7, 42, 101, 102 and
 
 ### 5b. Risk ranking
 
-A list of flags does not say where to start. A machine-learning model therefore gives every payment a risk score from 0 to 1. It looks at whether the goods were found, how late they are compared with the usual time for that country, the value and price ratios, the age of the company when it paid, the size of its linked group, flagged companies in that group, and the four flags.
+A list of flags does not say where to start. A machine-learning model therefore gives every payment a risk score from 0 to 1. It looks at whether the goods were found, how late they are compared with the usual time for that country and type of payment, the value and price ratios, the age of the company when it paid, the size of its linked group, flagged companies in that group, and the four flags.
 
 We use gradient boosting (scikit-learn), which combines many small decision trees. It handles missing values, such as the declared value of goods that never arrived, and needs no special hardware.
 
@@ -162,9 +166,11 @@ The two simple rules can find only missing goods, so the next table shows each c
 | Honest, arrived late (should be low) | 178 | 0% | 0% | 0% |
 | Honest, still waiting (should be low) | 65 | **20.0%** | 41.5% | 50.8% |
 
-**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments and halves the false alarms on honest importers who are still waiting. One in five of those importers is still flagged, so a person must check each alert.
+**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments and halves the false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. One in five of the waiting importers is still picked out, so a person must check each alert.
 
-**A harder test.** When linked companies are kept together, so that the test groups are completely new to the model, it catches 84.8% of fraud on average, while the flags alone catch 93.0%. The model is weaker on shell groups it has never seen. For this reason the dashboard always lists every flagged payment, whatever its score.
+**Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.4% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 94.9%.
+
+**A harder test.** When linked companies are kept together, so that the test groups are completely new to the model, it still catches 96.9% of fraud on average and flags 0.6% of honest payments. The flags alone catch 97.4% and flag 1.3%. The model can still miss a flagged fraud, so the dashboard always lists every flagged payment, whatever its score.
 
 These results show that the method works on cases we designed. They do not predict accuracy on real records.
 

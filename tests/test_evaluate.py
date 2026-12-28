@@ -72,6 +72,20 @@ def test_false_alarms_at_the_recall_of_the_flags():
     assert evaluate.false_alarms_at_same_recall(test) == pytest.approx(0.1)
 
 
+def test_delay_ranking_counts_pairs():
+    test = pd.DataFrame(
+        {
+            "case": ["phantom", "phantom", "overpriced", "waiting", "legitimate_delay", "normal"],
+            "is_fraud": [True] * 3 + [False] * 3,
+            "risk_score": [0.9, 0.4, 0.8, 0.5, 0.1, 0.99],  # the normal payment is not counted
+        }
+    )
+    ranking = evaluate.delay_ranking(test)
+    assert ranking["waiting_below_phantom"] == 0.5  # below 0.9 but not below 0.4
+    assert ranking["delays_below_fraud"] == pytest.approx(5 / 6, abs=0.0001)
+    assert evaluate.delay_ranking(test[test["is_fraud"]])["waiting_below_phantom"] is None
+
+
 def test_baselines_and_open_payments():
     payments = pd.DataFrame(
         {
@@ -136,3 +150,4 @@ def test_repeats_cover_both_kinds_of_split():
     ours = summary[summary["method"] == "ours"]
     assert (ours["recall_min"] <= ours["recall_mean"]).all()
     assert (ours["recall_mean"] <= ours["recall_max"]).all()
+    assert ours["delays_below_fraud_mean"].between(0.5, 1).all()

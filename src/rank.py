@@ -58,7 +58,9 @@ def split_by_company(payments, seed=SEED, cluster_of=None):
     """
     unit = payments["importer_tin"]
     if cluster_of is not None:
-        unit = unit.map(cluster_of).fillna(unit)
+        # network.py leaves cluster_id blank for a company with no links: it stays on its own.
+        cluster = unit.map(cluster_of).fillna("")
+        unit = unit.where(cluster == "", cluster)
     units = sorted(unit.unique())
     shuffled = np.random.default_rng(seed).permutation(units)
     train_end = round(len(units) * TRAIN_SHARE)
