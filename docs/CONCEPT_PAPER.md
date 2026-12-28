@@ -49,9 +49,9 @@ The hard part is noticing in time. A customs declaration is filed only when good
 
 ## 2. Existing systems and the gap
 
-Controls are improving. Since 19 June 2026, banks must send Customs the details of every import payment, and an importer must register with Customs before paying in advance ([Gazette 2493/39](https://imexport.gov.lk/images/pdf/gazette/english/2493-39_E.pdf)). Banks can also check whether an importer already has an advance from another bank ([EconomyNext](https://economynext.com/sri-lanka-plugs-50000-import-advance-loophole-as-banks-customs-tighten-checks-290864/)).
+Controls are improving. Since 19 June 2026, banks must send Customs the details of every import payment, and an importer must register with Customs before paying in advance ([Ministry of Finance, 2026 fiscal report](https://www.treasury.gov.lk/api/file/04b45c52-3ded-4621-86c7-b8c67455c9d8)). The reporting fields include transaction identifiers, importer TINs, beneficiary accounts, payment amounts, dates and goods descriptions, providing inputs for payment-to-shipment reconciliation.
 
-These rules collect better information, but someone must still notice when goods do not arrive. In July 2026 a Customs official explained, "We only get involved once goods arrive within our borders" ([Daily FT](https://www.ft.lk/front-page/Customs-says-alleged-1-b-phantom-imports-fell-outside-its-remit/44-793992)). Parliament's Committee on Public Finance found failures by banks, Customs and the Department of Import and Export Control in comparing payments with imports ([Daily FT](https://www.ft.lk/front-page/FIU-warned-of-phantom-imports-since-2021/44-795060)).
+These rules collect better information, but someone must still notice when goods do not arrive. A Customs official explained, "We only get involved once goods arrive within our borders" ([Daily FT](https://www.ft.lk/front-page/Customs-says-alleged-1-b-phantom-imports-fell-outside-its-remit/44-793992)). Parliament's Committee on Public Finance found failures by banks, Customs and the Department of Import and Export Control in comparing payments with imports ([Daily FT](https://www.ft.lk/front-page/FIU-warned-of-phantom-imports-since-2021/44-795060)).
 
 | | Check at the border | TradeGuard |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ We designed the errors ourselves, so real records may be harder. Two limits are 
 
 ## 4. Dataset
 
-Real bank and customs records are confidential, so **all companies, payments and declarations in this project are synthetic**. Only the reference prices, usual countries of origin and product descriptions are real. They come from [CEPII BACI](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37) (HS22, release V202601), a public trade database, using Sri Lanka's imports in 2024. For each of the 40 largest suitable products we take the median price per kilogram and the range between the 10th and 90th percentiles.
+Real bank and customs records are confidential, so **all companies, payments and declarations in this project are synthetic**. Only the reference prices, usual countries of origin and product descriptions are real. They come from [CEPII BACI](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37) (HS22, release V202601), a public trade database, using Sri Lanka's imports in 2024. We select 40 products by import value, each with at least three supplier countries. Reference prices are the median and 10th–90th percentiles of partner-level unit values, calculated as trade value divided by weight. Annual aggregate values provide broad benchmarks.
 
 | Table | Rows | Notes |
 | --- | --- | --- |
@@ -112,6 +112,8 @@ Real bank and customs records are confidential, so **all companies, payments and
 | Reference prices | 40 | One per product code |
 
 We planted known cases so that accuracy can be measured: 250 phantom payments, 200 undervalued, 150 with the wrong goods and 150 overpriced, which is 15% of all payments. The honest payments include hard cases too: 300 that arrived very late, 100 still waiting for goods after 60 to 364 days, and 50 made in the last few days.
+
+On-arrival payments are dated 0–60 days after delivery and never beyond the snapshot. Of the phantoms, 80 were paid 60–180 days before the snapshot. Thirty honest delayed payments have goods arriving after one to two years. Older honest outstanding payments remain evaluation negatives, while the 50 recent open payments are excluded. Companies are split 70% for training, 15% for validation and 15% for testing.
 
 About 20% of the payments whose goods arrived are deliberately messy, with misspelt suppliers, missing or replaced invoice numbers, and split shipments. The answers are kept in a separate file. The matching, flag and network programs never read it, and the ranking model learns only from the training companies.
 
