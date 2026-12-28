@@ -1,166 +1,115 @@
-# Role 2: generating data
+# TradeGuard AI: How the Data Is Made
 
-All companies, payments and declarations are synthetic. Current sample and full
-datasets use real trade reference unit values, origin countries and official
-product descriptions from CEPII BACI HS22 V202601, trade year 2024. The downloaded
-release was successfully tested locally after the initial illustrative-price
-prototype. Explicit `--demo-prices` mode remains available for offline development.
-Every run writes source documentation under
-`docs/data_sources/<output-folder-name>.txt`.
-CSV values do not contain synthetic-data markers. The disclosure and price
-provenance are kept in documentation rather than in the input data folders.
-Results measure performance on planted cases and do not establish accuracy on
-real transactions. BACI annual unit values are broad references, not verified
-prices for individual shipments or historically available quotes for each payment.
+Real bank and customs records are confidential, so **all companies, payments and customs declarations in this project are simulated**. Only the reference prices, usual countries of origin and product descriptions are real. Results show how well TradeGuard finds the cases we planted, not its accuracy on real records.
 
-## Current BACI commands (PowerShell, from the repo root)
+## 1. What is generated
 
-```powershell
-$baciFolder = 'C:\Users\Sathya\Desktop\BACI_HS22_V202601'
-.\.venv\Scripts\python.exe src/generate_data.py --payments 50 --seed 42 --out samples --baci "$baciFolder/BACI_HS22_Y2024_V202601.csv" --countries "$baciFolder/country_codes_V202601.csv" --products "$baciFolder/product_codes_HS22_V202601.csv"
-.\.venv\Scripts\python.exe src/generate_data.py --payments 5000 --seed 42 --out data --baci "$baciFolder/BACI_HS22_Y2024_V202601.csv" --countries "$baciFolder/country_codes_V202601.csv" --products "$baciFolder/product_codes_HS22_V202601.csv"
-.\.venv\Scripts\python.exe src/match.py --input samples
-.\.venv\Scripts\python.exe -m pytest -q --basetemp=.venv/pytest-temp
-.\.venv\Scripts\python.exe tests/check_generated_matches.py --baci "$baciFolder/BACI_HS22_Y2024_V202601.csv" --countries "$baciFolder/country_codes_V202601.csv" --products "$baciFolder/product_codes_HS22_V202601.csv"
+| Table | Rows in the full set | Notes |
+| --- | --- | --- |
+| Payments | 5,000 | 1 January 2024 to 1 December 2026, up to USD 500,000 each |
+| Declarations | 5,828 | One payment can have several |
+| Companies | 500 | Includes 40 shell companies in 8 linked groups |
+| Reference prices | 40 | One price range per product |
+| Labels | 5,000 | The true answer for each payment, used only for training and testing |
+
+A sample of 50 payments with its related tables is in `samples/`. The same seed and source files always give the same data. All waiting times are counted to 1 December 2026.
+
+### Planted cases in the full set
+
+| Case | Payments | Meaning |
+| --- | --- | --- |
+| Phantom | 250 | Paid, but no goods ever arrive |
+| Undervalued | 200 | Declared value is far below the amount paid |
+| Wrong goods | 150 | The declared product differs from what was paid for |
+| Overpriced | 150 | Price is far above the reference range |
+| Honest, arrived late | 300 | Goods came, but after a long delay |
+| Honest, still waiting | 100 | Paid 60 to 364 days ago, goods not here yet |
+| Honest, just paid | 50 | Paid in the last five days; left out of testing |
+| Normal | 3,800 | Goods arrive in the usual time and match |
+
+## 2. Reference prices
+
+The prices come from [CEPII BACI](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37), a public trade database (HS22, release V202601, trade year 2024).
+
+1. Keep only Sri Lanka's imports, and ignore missing or zero values and weights.
+2. Choose up to 40 products by import value, each with at least three supplier countries.
+3. For each supplier country, divide trade value by weight to get USD per kilogram.
+4. Take the median, and the 10th and 90th percentiles as the normal range.
+5. Keep the three largest countries of origin and the official product description.
+
+These are yearly averages, so they are broad benchmarks, not exact market prices for a single shipment.
+
+## 3. Generating the data
+
+**Without a download,** using illustrative prices:
+
+```bash
+python src/generate_data.py --payments 5000 --out data --demo-prices
 ```
 
-There are exactly N payments and N evaluation labels. Related declaration and
-company tables have their own row counts; forcing each to 50 rows would break
-relationships. For N >= 7, every case is included, so small-sample percentages
-differ slightly from the full-run targets. The same seed and source reproduce
-the same CSVs. Labels are written by the generator and read only by evaluation;
-generator tests check the labels in memory, without reading `labels.csv`.
+**With real BACI prices,** download the yearly trade file, country codes and product codes from the same release, then run:
 
-## Reference preparation
-
-The source files come from one downloaded CEPII release. Keep raw files outside
-the repository; only the selected reference table and generated samples belong
-in version control. This avoids committing the large annual source CSVs.
-
-Obtain one annual BACI trade CSV and the country/product-code CSVs from the same CEPII
-release: https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37
-For offline development without the download, use explicitly illustrative prices:
-
-```powershell
-.\.venv\Scripts\python.exe src/generate_data.py --payments 50 --out .venv/demo-sample --demo-prices
+```bash
+python src/generate_data.py --payments 5000 --seed 42 --out data \
+  --baci BACI_HS22_Y2024_V202601.csv \
+  --countries country_codes_V202601.csv \
+  --products product_codes_HS22_V202601.csv
 ```
 
-Expected BACI columns: `t,i,j,k,v,q`. Expected country columns:
-`country_code,country_name`. Expected product columns: `code,description`.
-Use the same HS edition/release for trade and product files; the loader cannot
-infer edition compatibility from the numeric codes alone.
-The loader keeps Sri Lankan imports (`j=144`),
-ignores missing/nonpositive values and quantities, and selects up to 40 products
-by import value, each with at least three supplier countries. At least 30
-eligible products are required. It rejects pooled annual files.
+On Windows, write the second command on one line without the `\`. Keep the downloaded files outside the repository, because they are too large for GitHub. The trade file needs the columns `t,i,j,k,v,q`, the country file `country_code,country_name` and the product file `code,description`.
 
-BACI values are thousands of USD and quantities are tonnes; their ratio `v/q`
-is USD per kg. The reference median and 10th/90th percentiles come from
-partner-level unit values, and the three highest-value origins are retained.
-These are broad product reference values, not exact shipment market prices.
-Initial BACI processing scans the annual CSV and can take much longer than
-synthetic record generation. The importer is tested with artificial input and
-the downloaded 2024 file from HS22 V202601, yielding 40 reference products.
+`python src/run_pipeline.py --generate 5000` generates the data and runs every step. It accepts the same three BACI options. Each run records its source and seed in `docs/data_sources/`.
 
-`--products` loads the official descriptions, preserving leading-zero HS codes
-and CSV-quoted punctuation. Missing/blank descriptions and duplicate product
-codes fail explicitly. Omitting `--products` is supported for compatibility but
-produces generic `Goods under HS XXXXXX` descriptions; current datasets include
-the official names.
+## 4. Making the data realistic
 
-## Timing and integration
+**Timing**
 
-- Snapshot: 2026-12-01. Arrived declarations never lie beyond this date.
-- Transit times are simulation assumptions. The matcher accepts arrivals up to 730 days after payment.
-- `on_arrival` payments are dated 0–60 days after arrival and capped at the snapshot. Open payments are advance payments
-  made in the last five days, with no declaration yet; they are not fraud.
-- Full-size runs produce 500 firms, including 40 shells in eight linked groups.
-- Company-level 70/15/15 train/test splitting belongs to ranking/evaluation; this
-  script does not add a split column to the frozen input schema.
-- Run the integrated pipeline on samples before each push.
+- Payments on arrival are dated 0 to 60 days after delivery.
+- Most late arrivals take 120 to 338 days. Of the 300, 30 take 366 to 730 days.
+- Of the 250 phantom payments, 80 were made only 60 to 180 days before the end date, so they look like honest waits.
+- Half of the honest waiting payments are 60 to 180 days old, and half are 181 to 364 days old. Most of the older half are machinery.
 
-## Shipment sizes and messy records
+**Amounts and weights.** Each shipment has a target value of USD 5,000 to 500,000. Its weight follows from the price per kilogram, up to 50,000 kg, so expensive goods such as diamonds have small, believable weights.
 
-The original uniform 1,000-20,000 kg range was unsuitable for high-value products
-and produced an approximately USD 49 billion diamond payment. The generator now
-draws a log-uniform USD 5,000-500,000 target budget and derives weight from the
-paid unit price, with a 50,000 kg maximum. Weight is floored to six decimal places
-to preserve small high-value consignments and stay within the budget. The weight
-cap can reduce the final payment below USD 5,000. These bounds are simulation
-choices, not empirical estimates. Overpriced cases use an elevated price but
-still respect the payment cap; the price anomaly is retained.
+**Messy records.** About 20% of payments whose goods arrived have messy records:
 
-About 20% of payments with arriving goods receive a messy mode, independently
-of fraud type. Modes cover varied OCR/omission/transposition errors, absent or
-replacement invoices, supplier-name changes, and unequal five-part shipments
-whose invoices can be replaced by delivery-note references. Missing/partial
-payment references accompany these cases. Clean records can lack payment
-references too. Supplier accounts are consistent with supplier identifiers.
-Invoices use short business formats and can resemble other invoices; they are
-not global random keys. More than 20% of declaration rows can be messy because
-one payment can cover several consignments.
+- misspelt or changed supplier names
+- typing errors in invoice numbers
+- missing or replaced invoice numbers
+- shipments split into unequal parts, some with a delivery-note number instead of an invoice
 
-The generator optionally collects exact payment-to-declaration links in memory
-before corruption. Tests and the diagnostic use these links, rather than
-reconstructing truth from invoices. These links and messy-mode labels are never
-exported to the model's input CSVs. `labels.csv` remains evaluation-only.
+**Company details.** The eight shell groups have five companies each, and each group is connected in a different way:
 
-## Company details and links (issue 13)
-
-Shell companies come in groups of five. Each group is connected in a different
-way, listed in `SHELL_GROUPS` in `generate_data.py`:
-
-| Group | What each company shares with the one before it |
+| Group | What the companies share |
 | --- | --- |
-| 1 mixed | Bank account, then address and director, then a former name, then a rename |
-| 2 all four | Address, director, bank account and former name |
-| 3 account only | Bank account |
-| 4 former name only | A former name |
-| 5 renamed | Its former name is the current name of the company before it |
-| 6 address and director | Both |
-| 7 address only | Address |
-| 8 director only | One director |
+| 1 | A mix: bank account, address and director, former name, rename |
+| 2 | Address, director, bank account and former name |
+| 3 | Bank account only |
+| 4 | Former name only |
+| 5 | A former name that is the previous company's current name |
+| 6 | Address and director |
+| 7 | Address only |
+| 8 | Director only |
 
-Smaller runs use the first groups only, so the 50-payment sample has group 1.
+Details are typed in different styles, and about 8% of addresses and names lose a letter. To make the test harder, about 10% of honest companies share a building, about 6% share a director's name, and about 10% have a former name of their own.
 
-- Several directors or previous names in one field are separated by `;`.
-  About 40% of all companies have a second director.
-- Each detail is typed in one of several styles, such as `100, Trade Road, Kandy`
-  or `100 TRADE ROAD KANDY`. About 8% of addresses and names lose one letter.
-  Account numbers change only in format.
-- About 10% of honest companies share a building in threes, and about 6% share
-  a director's name in pairs; never both. About 10% have a former name of their own.
+## 5. Keeping the test honest
 
-These shares are team assumptions, not measurements of real companies. Company
-details use their own random numbers, so changing them never changes payments,
-declarations or labels. The true groups are kept in memory only
-(`company_truth`), never in a CSV.
+- The true answers are in a separate file, `labels.csv`. The matching, flag and network programs never read it, and the ranking model learns only from the training companies.
+- The true links between payments and shipments, and between shell companies, are never written to the input tables.
+- Automated tests check the data, and two scripts measure matching and linking against the true links:
 
-`python tests/check_generated_links.py` measures how many shell companies
-`network.py` finds and writes `docs/data_sources/links_check.txt`. It needs no BACI files.
+```bash
+python tests/check_generated_links.py
+python tests/check_generated_matches.py --baci <file> --countries <file> --products <file>
+```
 
-## Remaining work
+Their latest results are in [matching_check.txt](data_sources/matching_check.txt) and [links_check.txt](data_sources/links_check.txt).
 
-No open tasks. The paper figures were measured on this data on 2026-12-28. If the data changes, regenerate `data/`
-with the full BACI command above and measure them again.
+## 6. Known limits
 
-Known limit (issue 15): older phantoms are at least 400 days old and recent ones 60–180 days, so none is 181–399 days old.
-Honest waiting payments do fall in that range, which makes them easier to recognise. Paper section 6 reports the effect.
-
-Real-world detection validation still needs authorized bank/customs records.
-
-## Issue 8 timing and evaluation
-
-The seed-42 full dataset contains 100 honest outstanding advances. Half are aged
-60–180 days and half 181–364 days. At least 80% of the older half are lifting
-or heavy machinery. Their goods have not arrived by the snapshot. Of the
-250 phantoms, 80 are aged 60–180 days. Of the 300 completed honest delays,
-30 have transit times of 366–730 days including any split consignments.
-
-Encoding confirmed by Role 3: older outstanding advances have
-fraud_type=none, is_legitimate_delay=True and is_open=False. The 50 recent open
-payments keep is_open=True. This keeps honest older waits in the false-positive
-denominator. A baseline using known arrivals and age strictly above 180 days
-therefore flags 170 of 250 phantoms and 50 honest waits in the full dataset.
-
-See docs/data_sources/matching_check.txt for seed-42 matching diagnostics.
+- The fraud share, delays, errors and shared details are our own assumptions, not measurements of real trade.
+- Planted cases are clearer than real fraud. Overpriced goods, for example, cost three to six times the top of the normal range.
+- No phantom payment is 181 to 399 days old, but honest waiting payments are, which makes honest waits easier to recognise. The effect is measured in [DESIGN.md](DESIGN.md), section 11.
+- Payments include a product code, but banks must report only a description of the goods.
+- Testing on real records needs permission from the bank or customs authority that owns them.

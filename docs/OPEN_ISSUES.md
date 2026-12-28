@@ -1,32 +1,28 @@
-# Open issues between modules
+# Problems Found and How We Settled Them
 
-Things one module needs another role to know or decide. Add new issues to **Open** with the next free number. When one is settled, move its row to **Done** and say how it was settled; keep its number. If the answer changes a shared decision, update `CLAUDE.md` in the same commit.
+Building TradeGuard meant testing each part against the others. This is a short record of the problems we found and what we decided. All figures are on simulated data.
 
-## Open
+**Open:** none.
 
-| # | For | Issue | What is needed | Raised by |
-| --- | --- | --- | --- | --- |
-| - | - | No open issues | - | - |
+## Settled
 
-## Done
-
-| # | For | Issue | How it was settled | Raised by |
-| --- | --- | --- | --- | --- |
-| 1 | Role 2 | `match.py` only matches goods that arrive on or after the payment date. An `on_arrival` payment dated after its goods arrive will never match, so it will look like a phantom import. | Implemented: generator dates `on_arrival` payments on arrival; covered by data integrity tests. | Role 1 |
-| 2 | Roles 2 and 4 | `match.py` ignored goods that arrived more than 365 days after payment, so those payments counted as unmatched. | Limit raised to 730 days, the longest period the import rules allow. This does not delay `no_arrival` flags, which Role 4 sets separately. | Role 1 |
-| 3 | Roles 1, 2 and 4 | Pipeline check was pending until `run_pipeline.py` existed. | `python src/run_pipeline.py --input samples` runs without errors on the issue 8 sample. Since 2026-12-27 all six modules run, on the sample and on 5,000 generated payments (demo prices). Run it before every push (`CLAUDE.md` section 6, rule 3). | Role 1 |
-| 4 | Role 2 | Reference-price source for the prototype. | BACI HS22 V202601, year 2024, successfully loaded; current datasets use its unit values and matching official product descriptions. Offline illustrative mode remains available. Evaluation is still on generated transactions. See `docs/DATA.md`. | Role 2 |
-| 5 | Roles 1 and 4 | Shared transit and allowance days for `no_arrival` had to be agreed. | Roles 1 and 4 agreed fixed cutoffs of 30, 90 and 365 days instead of transit times; see `CLAUDE.md` section 5, `flags.py`. They are team choices, not legal deadlines. Generated delays of up to 730 days are within the matcher limit. | Role 2 |
-| 6 | Role 2 | Uniform 1,000-20,000 kg quantities created an approximately USD 49 billion diamond payment. | Fixed with price-dependent weights from bounded shipment budgets (maximum USD 500,000) and six-decimal quantities. Diamonds remain in the data. Regression covers high-value products; regenerated sample max is USD 437,649.83, full max USD 499,766.14. | Role 1 |
-| 7 | Roles 1, 2 and 3 | The first messy cases were too easy. Role 2 made them harder, and `match.py` then missed most declarations with a missing or replaced invoice number. | `match.py` now has a second pass that ignores the invoice and needs the same supplier plus matching goods or amount. On four generated 5,000-payment datasets (demo prices), three of them not used for any earlier check, correct links rose from 84.4% to 99.1%, and honest payments with no match fell from 6.2% to 0.3%. Known limit: a declaration with no usable invoice, different goods and a very different amount stays unmatched. Role 2: `docs/data_sources/matching_check.txt` shows the old matcher and is not in the repo; please re-run and commit it. | Role 1 |
-| 8 | Role 2 | Waiting labels and matching diagnostic needed final verification. | Role 3 confirmed the waiting labels. Reran the final BACI sample/full matching diagnostic and added docs/data_sources/matching_check.txt. Regenerated on 2026-12-28 after the supplier-name fix in `match.py`: correct links are 56/56 on the sample and 5,811/5,828 on the full data, with two incorrect assignments. | Role 1 |
-| 9 | Roles 3, 4 and 5 | Every row in `matches.csv` is an accepted match, even when `match_score` is below 0.60, so no module may filter by score. | Checked on 2026-12-27: with every score set to 0.01 on 5,000 payments, flags, links, scores, alerts and results were identical. The dashboard only displays the score. | Role 1 |
-| 10 | Roles 1 and 4 | `match.py` rejected goods that arrived before an `on_arrival` payment, so an honest importer who paid after delivery would get a `no_arrival` flag. | `match.py` now accepts goods that arrived up to 60 days before an `on_arrival` payment, but only if the supplier name is clearly similar, or the invoice or payment_ref is the same. Advance payments are unchanged. The 60 days is a team assumption, not a legal limit. Known limit, accepted by Role 1: a fake `on_arrival` payment can match a leftover shipment from the same supplier. Asking for the same invoice or payment_ref would stop this, but would also wrongly flag honest payments whose invoice number is missing or was replaced. | Role 4 |
-| 11 | Role 2 | On-arrival payments needed dates after delivery. | Dates now range from 0 to 60 days after arrival, capped at the snapshot. Sample/full data regenerated and timing regression added. | Role 1 |
-| 12 | Role 1 | A fake `on_arrival` payment could match a leftover shipment from the same supplier with a different invoice, and so avoid `no_arrival`. This can happen when the shipment arrived up to 60 days before the payment, no other payment has claimed it, and the goods or amount agree. | Accepted by Role 1 as a known limit; see issue 10. | Role 4 |
-| 13 | Role 2 | The company data is too easy to test `network.py`. Each shell group shares its address, director, bank account and previous name exactly, honest companies share nothing, and every director or previous-name field holds at most one name. | `generate_data.py` now connects the eight shell groups in eight ways, some by one or two items only; types details differently, with some dropped letters; uses other companies' current names as previous names; and puts several names in one field. Some honest companies share a building or a director's name. `;` is confirmed as the separator in `directors` and `previous_names`. Payments, declarations and labels are unchanged, so the matching results still hold. Details are in `docs/DATA.md`; results are in `docs/data_sources/links_check.txt`. | Role 4 |
-| 14 | Roles 3 and 4 | Issue 13 changed the company data, so two parts of the paper no longer described it. Section 5a said all 8 groups were found each time and that each group shares exactly the same details. Section 6 was measured on the old companies. | Role 1 updated sections 5a and 6 and checked every figure against the result files on 2026-12-28. The section 6 figures were measured with the new companies and the supplier-name fix in `match.py`. The link figures are in `docs/data_sources/links_check.txt`. If Role 3 or 4 wants the text changed, please tell Role 1. | Role 5, for Role 2 |
-| 15 | Roles 2 and 3 | No simulated phantom payment is 181 to 399 days old, but honest waiting payments often are, so the model can partly learn an age gap. | Kept as a known limit and stated in paper sections 4 and 6, because the data is frozen. In a test copy with the gap filled, the model still found more phantoms than the flags alone (96.6% against 86.9%) but picked out more honest waiting payments (51.5% against 39.4%). Overall fraud caught was 98.0%, with 0.9% of honest payments flagged. | Role 1 |
+| # | Problem | How it was settled |
+| --- | --- | --- |
+| 1 | Payments on arrival were dated before their goods came, so they looked like missing goods. | They are now dated on or after delivery, and tests check this. |
+| 2 | Goods arriving more than 365 days after payment were ignored. | The limit is now 730 days, the longest period the import rules allow. This does not delay no-arrival flags, which have their own limits. |
+| 3 | The parts had not been run together. | One command now runs every step, on the sample and on 5,000 payments. |
+| 4 | The prototype needed a source for reference prices. | CEPII BACI (HS22, release V202601, trade year 2024). An offline mode with illustrative prices is also available. |
+| 5 | The waiting time before a no-arrival flag had to be chosen. | 30 days for payment on arrival, 90 days for advance payments and 365 days for machinery. These are team choices, not legal deadlines. |
+| 6 | Random weights created a diamond payment of about USD 49 billion. | Weights now follow from the price, and each payment is at most USD 500,000. |
+| 7 | With harder messy records, matching missed most shipments with a missing or replaced invoice number. | A second matching pass ignores the invoice and needs the same supplier plus matching goods or amount. On four test sets, correct links rose from 84.4% to 99.1%, and honest payments with no match fell from 6.2% to 0.3%. |
+| 8 | Honest payments still waiting for goods were missing from the data. | 100 such payments were added, and results are reported for them separately. |
+| 9 | Matches with a low score might be ignored by later steps. | Every row in `matches.csv` is an accepted match. With every score set to 0.01, all results stayed the same. |
+| 10 | An honest importer who paid after delivery could be flagged. | Goods that arrived up to 60 days before a payment on arrival are now accepted, if the supplier, invoice or payment reference agrees. |
+| 11 | Payments on arrival were all made on the delivery date, which is too neat. | They now vary from 0 to 60 days after delivery. |
+| 12 | A false payment on arrival could match an unclaimed shipment from the same supplier. | Kept as a known limit. A stricter rule would wrongly flag honest payments whose invoice number is missing or was replaced. |
+| 13 | Shell companies were too easy to find, because each group shared exactly the same details. | Groups are now connected in eight different ways, details are typed differently, and some honest companies share a building or a director's name. |
+| 14 | The change in issue 13 made earlier results out of date. | All figures were measured again on 28 December 2026. |
+| 15 | No simulated phantom payment is 181 to 399 days old, but honest waiting payments often are, so the model can partly learn an age gap. | Kept as a known limit and tested. With the gap filled, 98.0% of fraud was caught and 0.9% of honest payments were flagged. The model found more phantoms than the flags alone (96.6% against 86.9%) but flagged more honest waiting payments (51.5% against 39.4%). |
 
 ## Reference: legal time limits for advance payments
 
