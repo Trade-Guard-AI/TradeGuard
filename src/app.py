@@ -26,6 +26,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+import network
 from explain import (SNAPSHOT_DATE, days_waiting, join_words, link_words, long_date, read_detail, read_table, risk_level,
                      shorten, to_number, usd)
 
@@ -447,24 +448,24 @@ def build_groups(_tables, file_times):
     return sorted(groups, key=lambda group: -group["to_check"])
 
 
-def split_values(text):
-    """A cell can hold several directors or former names."""
-    return {part.strip() for part in text.replace("|", ";").split(";") if part.strip()}
-
-
 def network_html(members):
     """Draw one row per company and one column per detail. A line joins companies that share a value."""
     row_height, column_width = 76, 96
-    columns = [("Address", lambda m: {m["address"]} - {""}), ("Director", lambda m: split_values(m["directors"])),
-               ("Bank account", lambda m: {m["bank_account"]} - {""}),
+    # Details are cleaned as in network.py, so "Rd." and "Road" count as the same detail.
+    columns = [("Address", lambda m: {network.clean_address(m["address"])}),
+               ("Director", lambda m: network.clean_list(m["directors"], network.clean_director)),
+               ("Bank account", lambda m: {network.clean_account(m["bank_account"])}),
                # A renamed company links to any company that has, or once had, the same name.
-               ("Former name", lambda m: split_values(m["previous_names"]) | {m["company_name"]})]
+               ("Former name", lambda m: network.clean_list(m["previous_names"], network.clean_company_name)
+                | {network.clean_company_name(m["company_name"])})]
     drawing, heads = "", ""
     for number, (title, values_of) in enumerate(columns):
         heads += f'<span style="width:{column_width}px">{title}</span>'
         holders = {}
         for row, member in enumerate(members):
-            for value in values_of(member):
+            for value in values_of(member) - {None}:
+                if title == "Address":  # an address may also differ by a small typo
+                    value = next((known for known in holders if network.same_address(known, value)), value)
                 holders.setdefault(value, []).append(row)
         shared = sorted(rows for rows in holders.values() if len(rows) > 1)
         for lane, rows in enumerate(shared):

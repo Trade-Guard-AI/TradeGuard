@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 import generate_data as generator
 import match
+import network
 
 
 def generate(count=50, truth=None):
@@ -29,8 +30,6 @@ def test_counts_schemas_and_reproducibility(count):
         pd.testing.assert_frame_equal(table, repeated[name])
     if count == 5000:
         assert len(tables["companies"]) == 500
-        assert tables["companies"].previous_names.ne("").sum() == 40
-        assert tables["companies"].loc[:39, "address"].nunique() == 8
 
 
 def test_payment_links_dates_and_fraud_signals():
@@ -185,3 +184,71 @@ def test_product_descriptions_reject_incomplete_or_ambiguous_input(tmp_path, cod
     pd.DataFrame({"code": codes, "description": names}).to_csv(product_path, index=False)
     with pytest.raises(ValueError, match=message):
         generator.load_product_descriptions(product_path, ["040221"])
+
+
+def generate_companies(count=5000, seed=42):
+    """Return the companies and the true shell groups, {group number: list of TINs}."""
+    references, descriptions = generator.demo_reference_prices()
+    truth = []
+    tables, _ = generator.generate_tables(count, seed, references, descriptions, company_truth=truth)
+    groups = {}
+    for row in truth:
+        groups.setdefault(row["group"], []).append(row["tin"])
+    return tables["companies"], groups
+
+
+def test_shell_groups_are_connected_in_different_ways():
+    # Without typing errors, cleaning must recover exactly the planted links and no others.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(generator, "DETAIL_TYPO_SHARE", 0)
+        companies, groups = generate_companies()
+    honest = set(groups.pop(0))
+    assert len(honest) == 460 and [len(tins) for tins in groups.values()] == [5] * 8
+    group_of = {tin: number for number, tins in groups.items() for tin in tins}
+    reasons = {number: set() for number in groups}
+    for (a, b), shared in network.find_shared_items(companies).items():
+        assert group_of.get(a) == group_of.get(b)  # never across groups, nor shell with honest
+        if a in group_of:
+            reasons[group_of[a]] |= shared
+        else:
+            assert shared in ({"shared_address"}, {"shared_director"})
+    everything = {"shared_address", "shared_director", "shared_account", "renamed"}
+    assert list(reasons.values()) == [
+        everything, everything, {"shared_account"}, {"renamed"}, {"renamed"},
+        {"shared_address", "shared_director"}, {"shared_address"}, {"shared_director"}]
+
+
+def test_honest_companies_share_a_building_or_a_director():
+    companies, groups = generate_companies()
+    honest = set(groups[0])
+    shared = {reason for pair, reasons in network.find_shared_items(companies).items()
+              if honest.issuperset(pair) for reason in reasons}
+    assert shared == {"shared_address", "shared_director"}
+
+
+@pytest.mark.parametrize("count", [50, 5000])
+def test_company_details_are_messy(count):
+    companies, groups = generate_companies(count)
+    table = companies.set_index("tin")
+    shells = table.drop(index=groups[0])
+    # Several names in one field, for honest companies too, so ";" is no sign of a shell company.
+    assert shells.previous_names.str.contains(";").any()
+    assert table.loc[groups[0], "directors"].str.contains(";").any()
+    assert table.loc[groups[0], "previous_names"].ne("").any()
+    # Another company's current name appears as a previous name.
+    current = set(companies.company_name.map(network.clean_company_name))
+    previous = set().union(*(network.clean_list(text, network.clean_company_name) for text in shells.previous_names))
+    assert previous & current
+    # The same account is written in more than one way.
+    accounts = shells.groupby(shells.bank_account.map(network.clean_account)).bank_account
+    assert accounts.nunique().max() > 1
+
+
+def test_company_details_do_not_change_payments():
+    normal, _ = generate(50)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(generator, "DETAIL_TYPO_SHARE", 1)
+        changed, _ = generate(50)
+    assert not normal["companies"].equals(changed["companies"])
+    for name in ["payments", "declarations", "labels"]:
+        pd.testing.assert_frame_equal(normal[name], changed[name])

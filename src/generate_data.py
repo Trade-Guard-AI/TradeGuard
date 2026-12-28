@@ -44,6 +44,26 @@ MAX_SHIPMENT_KG = 50_000
 QUANTITY_SCALE = 1_000_000  # Six decimals preserve small, high-value shipments.
 MESSY_MODES = ("split", "invoice_ocr", "missing_invoice", "split_alias",
                "reissued", "supplier_typo")
+# How shell companies are connected. Each entry is one group of five: what companies 2 to 5
+# share with the company before them. "renamed" means the former name is that company's
+# current name. Smaller runs use the first entries only. The mix is a team assumption.
+SHELL_GROUP_SIZE = 5
+SHELL_GROUPS = (
+    ("mixed", [("bank_account",), ("address", "directors"), ("previous_names",), ("renamed",)]),
+    ("all four", [("address", "directors", "bank_account", "previous_names")] * 4),
+    ("account only", [("bank_account",)] * 4),
+    ("former name only", [("previous_names",)] * 4),
+    ("renamed", [("renamed",)] * 4),
+    ("address and director", [("address", "directors")] * 4),
+    ("address only", [("address",)] * 4),
+    ("director only", [("directors",)] * 4),
+)
+# Honest companies that share one harmless detail, also assumptions.
+SHARED_BUILDING_SHARE, TENANTS_PER_BUILDING = .10, 3
+SHARED_DIRECTOR_SHARE, COMPANIES_PER_DIRECTOR = .06, 2
+SECOND_DIRECTOR_SHARE = .40
+HONEST_FORMER_NAME_SHARE = .10
+DETAIL_TYPO_SHARE = .08
 # These are simulation assumptions, not verified route schedules.
 TRANSIT_DAYS = {"China": 35, "India": 14, "Singapore": 18, "Germany": 55,
                 "United Arab Emirates": 25, "Japan": 40}
@@ -171,23 +191,90 @@ def allocate_cases(count, rng):
     return cases
 
 
-def make_companies(count, rng):
-    """500 firms at full size, with 40 shells in eight groups of five."""
+def copy_detail(company, other, item):
+    """Give company one of other's details. The shared one goes first in a list."""
+    if item == "renamed":
+        company["previous_names"].insert(0, other["company_name"])
+    elif item in {"directors", "previous_names"}:
+        company[item].insert(0, other[item][0])
+    else:
+        company[item] = other[item]
+
+
+def typed_detail(value, column, rng):
+    """Write one detail the way different clerks would, sometimes with a dropped letter."""
+    if column == "bank_account":
+        # Only the format varies: a payment to a wrong account number would fail.
+        digits = value.removeprefix("LK-")
+        return rng.choice([value, value, f"lk {digits}", f"LK {digits[:4]} {digits[4:8]} {digits[8:]}"])
+    if rng.random() < DETAIL_TYPO_SHARE:
+        position = rng.choice([i for i, char in enumerate(value) if char.isalpha()])
+        return value[:position] + value[position + 1:]
+    if column == "address":
+        styles = [value.upper().replace(",", ""), "No. " + value.replace(" Road", " Rd.")]
+    elif column == "directors":
+        first, last = value.split()
+        styles = [f"{last}, {first}".upper(), f"Mr. {value}"]
+    else:
+        styles = [value.replace(" Ltd", " Limited").upper(), value.replace(" Ltd", " (Pvt) Ltd")]
+    return rng.choice([value, value, *styles])
+
+
+def make_companies(count, rng, detail_rng, truth=None):
+    """500 firms at full size, with 40 shells in eight groups of five.
+
+    detail_rng draws only the details used to link companies, so changing them
+    never changes a payment or declaration. truth optionally collects who really
+    belongs together, in memory only.
+    """
     shell_count = min(40, max(5, round(count * .08)), count)
     companies = []
     for index in range(count):
         shell = index < shell_count
-        group = index // 5
+        number = index + 1
+        directors = [f"Director {number:04d}"]
+        if detail_rng.random() < SECOND_DIRECTOR_SHARE:
+            directors.append(f"Director {count + number:04d}")
+        has_former_name = shell or detail_rng.random() < HONEST_FORMER_NAME_SHARE
+        road = detail_rng.choice(["Trade", "Station", "Harbour", "Market"])
+        city = detail_rng.choice(["Colombo", "Kandy", "Galle", "Negombo"])
         companies.append({
-            "tin": f"{index + 1:09d}",
-            "company_name": f"Importer {index + 1:04d} Ltd",
+            "tin": f"{number:09d}",
+            "company_name": f"Importer {number:04d} Ltd",
             "registration_date": (START - timedelta(days=rng.randint(365, 3000))).isoformat(),
-            "address": (f"Unit {group + 1}, Trade Centre, Colombo" if shell
-                        else f"{index + 100}, Trade Road, Kandy"),
-            "directors": f"Director {group + 1 if shell else index + 1:04d}",
-            "bank_account": f"LK-{group + 1 if shell else index + 1:012d}",
-            "previous_names": f"Former Imports {group + 1:04d} Ltd" if shell else "",
+            "address": f"{index + 100}, {road} Road, {city}",
+            "directors": directors,
+            "bank_account": f"LK-{number:012d}",
+            "previous_names": [f"Former Imports {number:04d} Ltd"] if has_former_name else [],
         })
+
+    groups = {}  # company index: (group number, how the group is connected)
+    for index in range(shell_count):
+        group, place = divmod(index, SHELL_GROUP_SIZE)
+        name, links = SHELL_GROUPS[group]
+        groups[index] = (group + 1, name)
+        for item in links[place - 1] if place else ():
+            copy_detail(companies[index], companies[index - 1], item)
+
+    # Unrelated honest companies: some share a building, others a director's name, never both.
+    honest = detail_rng.sample(range(shell_count, count), count - shell_count)
+    tenants = max(TENANTS_PER_BUILDING, round(len(honest) * SHARED_BUILDING_SHARE))
+    namesakes = max(COMPANIES_PER_DIRECTOR, round(len(honest) * SHARED_DIRECTOR_SHARE))
+    for item, chosen, size in [("address", honest[:tenants], TENANTS_PER_BUILDING),
+                               ("directors", honest[tenants:tenants + namesakes], COMPANIES_PER_DIRECTOR)]:
+        for place, index in enumerate(chosen):
+            if place % size:
+                copy_detail(companies[index], companies[chosen[place - 1]], item)
+
+    for index, company in enumerate(companies):
+        if truth is not None:
+            group, name = groups.get(index, (0, "honest"))
+            truth.append({"tin": company["tin"], "group": group, "connected_by": name})
+        for column in ["address", "bank_account"]:
+            company[column] = typed_detail(company[column], column, detail_rng)
+        for column in ["directors", "previous_names"]:
+            values = detail_rng.sample(company[column], len(company[column]))  # any order
+            company[column] = "; ".join(typed_detail(value, column, detail_rng) for value in values)
     return companies, shell_count
 
 
@@ -240,11 +327,12 @@ def shipment_size(unit_price, rng):
     return quantity, round(quantity * unit_price, 2)
 
 
-def generate_tables(count, seed, references, descriptions, *, truth=None):
+def generate_tables(count, seed, references, descriptions, *, truth=None, company_truth=None):
     """Create input tables; optionally collect shipment truth IN MEMORY only.
 
     truth records are for generator checks, never written into model inputs.
     They avoid deriving the expected matches from deliberately corrupted fields.
+    company_truth does the same for the shell group of each company.
     """
     rng = random.Random(seed)
     cases = allocate_cases(count, rng)
@@ -263,7 +351,7 @@ def generate_tables(count, seed, references, descriptions, *, truth=None):
     recent_phantoms = subset("phantom", .32)
     long_delays = subset("legitimate_delay", .10)
     company_count = min(count, max(20, round(count / 10)))
-    companies, shell_count = make_companies(company_count, rng)
+    companies, shell_count = make_companies(company_count, rng, random.Random(f"companies-{seed}"), company_truth)
     products = references.to_dict("records")
     machinery = [p for p in products if p["hs_code"].startswith(("8425", "8426", "8427", "8428", "8429", "8430"))]
     if machinery_waits and not machinery:
