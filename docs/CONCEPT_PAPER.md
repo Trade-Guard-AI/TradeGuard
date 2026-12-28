@@ -135,9 +135,10 @@ These limits are team choices. By law, most goods have 180 days to arrive after 
 
 **Company network.** A fraudster can close one company and continue with another. We draw a graph in which each company is a point, and link two companies if they share a bank account or a former name, or if they share both an address and a director. An address alone is not enough, because unrelated firms share buildings. Connected companies form a group, and we count how many other companies in it have a no-arrival flag.
 
-In five simulated sets of 5,000 payments (BACI prices, seeds 7, 42, 101, 102 and 103), this found all 8 planted groups each time and linked no honest company. The test is easy, because each planted group shares exactly the same details. Real shell companies would hide their links better. Group information did not improve the risk ranking in our tests; its use here is to show investigators which companies are connected.
+We hid 8 groups of five shell companies in each of five simulated sets, each group connected in a different way and with details typed differently. The method linked 142 of the 200 shell companies (71%) to a partner, found 18 of the 40 groups completely, and linked none of the 2,300 honest companies. It misses groups that share only an address or only a director. Linking on one of these alone would find 195 shell companies, but also link 339 honest ones, so we chose fewer false links. Group information did not clearly improve the risk ranking in our tests; its use here is to show investigators which companies are connected.
 
-<!-- Ranking with and without the two group features: seeds 7 and 42, 20 company splits each. -->
+<!-- Links: docs/data_sources/links_check.txt, seeds 7, 42, 101, 102 and 103.
+Ranking with and without the two group features: seeds 7 and 42, 20 company splits each. -->
 
 ### 5b. Risk ranking
 
