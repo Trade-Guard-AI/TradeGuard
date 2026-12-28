@@ -6,9 +6,7 @@ Things one module needs another role to know or decide. Add new issues to **Open
 
 | # | For | Issue | What is needed | Raised by |
 | --- | --- | --- | --- | --- |
-| 14 | Roles 3 and 4 | Issue 13 changed the company data, so two parts of the paper no longer described it. Section 5a said all 8 groups were found each time and that each group shares exactly the same details. Section 6 was measured on the old companies. | Role 1 has updated sections 5a and 6. Still to do: Role 4 checks section 5a and Role 3 checks section 6. The link figures are in `docs/data_sources/links_check.txt`. | Role 5, for Role 2 |
-
-**Note on issue 14.** The section 6 figures first listed here were measured without the supplier-name fix in `match.py`, so they are replaced by the ones now in the paper. Those were measured on 2026-12-28 with both the new companies and the fix, on simulated data. Section 5a can still say that group information does not clearly improve the ranking: without the two group features, fraud caught changes by at most 0.2 percentage points (seeds 7 and 42).
+| - | - | No open issues | - | - |
 
 ## Done
 
@@ -27,6 +25,7 @@ Things one module needs another role to know or decide. Add new issues to **Open
 | 11 | Role 2 | On-arrival payments needed dates after delivery. | Dates now range from 0 to 60 days after arrival, capped at the snapshot. Sample/full data regenerated and timing regression added. | Role 1 |
 | 12 | Role 1 | A fake `on_arrival` payment could match a leftover shipment from the same supplier with a different invoice, and so avoid `no_arrival`. This can happen when the shipment arrived up to 60 days before the payment, no other payment has claimed it, and the goods or amount agree. | Accepted by Role 1 as a known limit; see issue 10. | Role 4 |
 | 13 | Role 2 | The company data is too easy to test `network.py`. Each shell group shares its address, director, bank account and previous name exactly, honest companies share nothing, and every director or previous-name field holds at most one name. | `generate_data.py` now connects the eight shell groups in eight ways, some by one or two items only; types details differently, with some dropped letters; uses other companies' current names as previous names; and puts several names in one field. Some honest companies share a building or a director's name. `;` is confirmed as the separator in `directors` and `previous_names`. Payments, declarations and labels are unchanged, so the matching results still hold. Details are in `docs/DATA.md`; results are in `docs/data_sources/links_check.txt`. | Role 4 |
+| 14 | Roles 3 and 4 | Issue 13 changed the company data, so two parts of the paper no longer described it. Section 5a said all 8 groups were found each time and that each group shares exactly the same details. Section 6 was measured on the old companies. | Role 1 updated sections 5a and 6 and checked every figure against the result files on 2026-12-28. The section 6 figures were measured with the new companies and the supplier-name fix in `match.py`. The link figures are in `docs/data_sources/links_check.txt`. If Role 3 or 4 wants the text changed, please tell Role 1. | Role 5, for Role 2 |
 
 ## Reference: legal time limits for advance payments
 

@@ -168,7 +168,7 @@ The two simple rules can find only missing goods, so the next table shows each c
 | Honest, arrived late (should be low) | 174 | 0.6% | 0% | 0% |
 | Honest, still waiting (should be low) | 59 | 35.6% | 42.4% | 42.4% |
 
-**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments without raising more false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. About one in three of the waiting payments is still picked out, so a person must check each alert.
+**What this means.** The flags do most of the work. The model helps with the hardest question, whether missing goods are fraud or only late: it finds more phantom payments without raising more false alarms on honest importers who are still waiting. The extra phantom payments have no flag yet, because they are still within the waiting times in Section 5a; investigators see them on the dashboard's watch list. About one in three of the waiting payments is still picked out. The dashboard shows about half of them, because it lists every flagged payment as well as the watch list, so a person must check each one.
 
 **Do honest delays rank lower?** Yes, on simulated data. We compared every honest delayed or waiting payment with every fraudulent one in the test companies. The honest payment had the lower risk score in 99.7% of these pairs (average of 20 splits). In the hardest comparison, honest payments still waiting against phantom payments, it was 96.9%.
 
