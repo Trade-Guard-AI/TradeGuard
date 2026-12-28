@@ -11,3 +11,6 @@ data/*.csv
 outputs/*.csv
 # Saved answers of the optional LLM check
 outputs/llm_cache.json*
+
+# Raw BACI download: too large for GitHub, see docs/DATA.md
+BACI_*

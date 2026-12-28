@@ -1,0 +1,25 @@
+Linked-company diagnostic (network.py on generated companies)
+True groups recorded in memory by the generator; labels.csv is not read.
+Linked: shell companies placed in a cluster with at least one true partner.
+Complete: groups whose five companies all ended up in one cluster.
+This is a synthetic diagnostic, not real-world accuracy.
+
+Per seed, 5,000 payments and 500 companies:
+  seed 7: 28/40 shell companies linked; 4/8 groups complete; 0/460 honest companies linked
+  seed 42: 28/40 shell companies linked; 3/8 groups complete; 0/460 honest companies linked
+  seed 101: 27/40 shell companies linked; 3/8 groups complete; 0/460 honest companies linked
+  seed 102: 29/40 shell companies linked; 3/8 groups complete; 0/460 honest companies linked
+  seed 103: 30/40 shell companies linked; 5/8 groups complete; 0/460 honest companies linked
+
+By kind of group, 5 seeds together:
+  mixed: 25/25 companies linked; 3/5 groups complete
+  all four: 25/25 companies linked; 5/5 groups complete
+  account only: 25/25 companies linked; 5/5 groups complete
+  former name only: 22/25 companies linked; 2/5 groups complete
+  renamed: 24/25 companies linked; 2/5 groups complete
+  address and director: 21/25 companies linked; 1/5 groups complete
+  address only: 0/25 companies linked; 0/5 groups complete
+  director only: 0/25 companies linked; 0/5 groups complete
+  all shell companies: 142/200 linked (71.0%); 18/40 groups complete
+  honest companies linked: 0/2300
+  clusters that mix different true groups: 0

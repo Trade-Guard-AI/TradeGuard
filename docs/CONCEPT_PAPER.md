@@ -107,7 +107,7 @@ Real bank and customs records are confidential, so **all companies, payments and
 | --- | --- | --- |
 | Payments | 5,000 | January 2024 to 1 December 2026, up to USD 500,000 each |
 | Declarations | 5,828 | One payment can have several |
-| Companies | 500 | Includes 40 shell companies in 8 linked groups |
+| Companies | 500 | Includes 40 shell companies in 8 groups, each linked differently. Some honest companies share an address or a director |
 | Reference prices | 40 | One per product code |
 
 We planted known cases so that accuracy can be measured: 250 phantom payments, 200 undervalued, 150 with the wrong goods and 150 overpriced, which is 15% of all payments. The honest payments include hard cases too: 300 that arrived very late, 100 still waiting for goods after 60 to 364 days, and 50 made in the last few days.

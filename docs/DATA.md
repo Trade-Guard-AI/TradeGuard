@@ -105,10 +105,45 @@ before corruption. Tests and the diagnostic use these links, rather than
 reconstructing truth from invoices. These links and messy-mode labels are never
 exported to the model's input CSVs. `labels.csv` remains evaluation-only.
 
+## Company details and links (issue 13)
+
+Shell companies come in groups of five. Each group is connected in a different
+way, listed in `SHELL_GROUPS` in `generate_data.py`:
+
+| Group | What each company shares with the one before it |
+| --- | --- |
+| 1 mixed | Bank account, then address and director, then a former name, then a rename |
+| 2 all four | Address, director, bank account and former name |
+| 3 account only | Bank account |
+| 4 former name only | A former name |
+| 5 renamed | Its former name is the current name of the company before it |
+| 6 address and director | Both |
+| 7 address only | Address |
+| 8 director only | One director |
+
+Smaller runs use the first groups only, so the 50-payment sample has group 1.
+
+- Several directors or previous names in one field are separated by `;`.
+  About 40% of all companies have a second director.
+- Each detail is typed in one of several styles, such as `100, Trade Road, Kandy`
+  or `100 TRADE ROAD KANDY`. About 8% of addresses and names lose one letter.
+  Account numbers change only in format.
+- About 10% of honest companies share a building in threes, and about 6% share
+  a director's name in pairs; never both. About 10% have a former name of their own.
+
+These shares are team assumptions, not measurements of real companies. Company
+details use their own random numbers, so changing them never changes payments,
+declarations or labels. The true groups are kept in memory only
+(`company_truth`), never in a CSV.
+
+`python tests/check_generated_links.py` measures how many shell companies
+`network.py` finds and writes `docs/data_sources/links_check.txt`. It needs no BACI files.
+
 ## Remaining work
 
 1. Coordinate delay/transit assumptions with Roles 1 and 4.
-2. Role 3 must remeasure paper evaluation figures on the final data. Issue 13 remains optional follow-up.
+2. Role 3 must remeasure paper evaluation figures on the final data (issue 14). `data/` must first be regenerated with
+   the full BACI command above, because issue 13 changed `companies.csv`.
 
 Real-world detection validation still needs authorized bank/customs records.
 
