@@ -64,10 +64,15 @@ def test_split_is_70_15_15_by_company_and_repeatable():
 def test_linked_companies_can_be_kept_together():
     payments = make_tables(1500)["payments"]
     tins = sorted(payments["importer_tin"].unique())
-    cluster_of = pd.Series("G1", index=tins[:12])  # the other companies have no cluster
+    # Like network.py: a blank cluster_id for companies with no links. The last has no row.
+    cluster_of = pd.Series(["G1"] * 12 + [""] * (len(tins) - 13), index=tins[:-1])
     split = rank.split_by_company(payments, seed=5, cluster_of=cluster_of)
     assert split[payments["importer_tin"].isin(tins[:12])].nunique() == 1
     assert (split.groupby(payments["importer_tin"]).nunique() == 1).all()
+    # The unlinked companies are spread out as usual, not treated as one big group.
+    unlinked = payments["importer_tin"].isin(tins[12:])
+    shares = split[unlinked].groupby(payments["importer_tin"]).first().value_counts(normalize=True)
+    assert shares["train"] == pytest.approx(0.70, abs=0.05)
     assert set(split) == {"train", "validation", "test"}
 
 

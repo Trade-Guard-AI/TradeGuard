@@ -179,12 +179,13 @@ Done when: legitimate delays score clearly lower than phantom imports.
 
 ### `src/evaluate.py` (Role 3)
 Reads: payments, matches, flags, scores, labels (all companies). Writes: `outputs/results.csv` and `outputs/results_by_type.csv` (case, payments, then the share flagged by each method, including `flags_only`: alerting on every flag without the model).
-With `--repeats 20` (full data only, for the paper) it also reads the other inputs of `rank.py`, retrains on 20 random splits and writes `outputs/results_repeated.csv`: mean, min and max of each measure, split by company and by company cluster.
+With `--repeats 20` (full data only, for the paper) it also reads the other inputs of `rank.py`, retrains on 20 random splits and writes `outputs/results_repeated.csv`: mean, min and max of each measure, split by company and by company cluster. Its `delays_below_fraud` and `waiting_below_phantom` columns give the share of pairs in which the honest payment has the lower risk score.
 - [x] Choose the cutoff on validation companies, flagging at most 1% of their honest payments (`MAX_FALSE_POSITIVE_RATE`, a team choice); report test companies only; exclude open-window payments
 - [x] Our model vs baseline_180_days vs baseline_no_match
 - [x] Precision, recall, false-positive rate; recall at a fixed false-positive rate; results per fraud type
 - [x] Honest waiting payments reported apart from completed delays; `flags_only` shown to measure what the model adds
-- [x] Repeated splits, also with linked shell companies kept together
+- [x] Repeated splits, also with linked shell companies kept together (companies with a blank `cluster_id` are split one by one)
+- [x] How often honest delays rank below fraud, for paper sections 6 and 7
 - [ ] Results table ready for paper section 6
 
 ### `src/explain.py` (Role 5)
@@ -264,3 +265,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-26 | Added `llm_check.py` and the `--llm` option of `flags.py` and `run_pipeline.py`, as agreed by the team. An LLM writes the note on `wrong_goods` flags. Off by default; flags, columns and scores do not change. Real records need permission first. See section 5, `llm_check.py` | Role 4 |
 | 2026-12-26 | Added `explain.py` and `app.py`. `explain.py` also reads companies; `app.py` also reads flags and matches. No columns changed. `requirements.txt` now needs streamlit 1.65 or later | Role 5 |
 | 2026-12-27 | `alerts.csv` also lists payments to watch: no flag, no matched goods, `risk_score` of 0.4 or more. Columns are unchanged; to count alerts only, keep payment_ids that are in `flags.csv`. `explain.py` also reads matches. The dashboard has a Watch list tab and shows risk as High, Medium or Low | Role 5 |
+| 2026-12-27 | Fixed `evaluate.py --repeats`: companies with a blank `cluster_id` were kept together as one group, so the `by_cluster` figures measured before this were wrong. `scores.csv` and `results.csv` are not affected. `results_repeated.csv` also reports how often honest delays rank below fraud | Role 3 |

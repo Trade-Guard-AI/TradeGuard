@@ -17,7 +17,7 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-from sklearn.metrics import roc_curve
+from sklearn.metrics import roc_auc_score, roc_curve
 
 from rank import (
     FEATURES,
@@ -118,6 +118,27 @@ def false_alarms_at_same_recall(test):
     return false_positive_rate[recall.round(4) >= target][0]
 
 
+def ranked_below(test, honest_cases, fraud_cases):
+    """How often an honest payment scores below a fraudulent one, over every such pair.
+
+    1.0 means always, 0.5 is no better than chance, and a tie counts as half.
+    """
+    pairs = test[test["case"].isin(honest_cases + fraud_cases)]
+    if pairs["is_fraud"].nunique() < 2:
+        return None
+    return round(roc_auc_score(pairs["is_fraud"], pairs["risk_score"]), 4)
+
+
+def delay_ranking(test):
+    """Do honest delays rank below suspicious payments? (paper sections 6 and 7)"""
+    fraud = ["phantom", "undervalued", "wrong_goods", "overpriced"]
+    return {
+        "delays_below_fraud": ranked_below(test, ["legitimate_delay", "waiting"], fraud),
+        # The hardest comparison: for both of these, no goods have been found.
+        "waiting_below_phantom": ranked_below(test, ["waiting"], ["phantom"]),
+    }
+
+
 def evaluate(table):
     """Return (results, results by type, cutoff, test payments) for the test companies."""
     # The cutoff is chosen on validation companies, so test labels never influence it.
@@ -169,6 +190,8 @@ def repeat_splits(tables, labels, repeats):
             if test["is_fraud"].nunique() < 2:
                 raise SystemExit("--repeats needs fraud in every test group; use more data")
             result = compare(test, ALL_METHODS)
+            for name, value in delay_ranking(test).items():
+                result.loc[result["method"] == "ours", name] = value
             same_recall = {
                 "method": "ours_at_flags_recall",
                 "false_positive_rate": false_alarms_at_same_recall(test),
@@ -220,6 +243,13 @@ def main():
             f"Without the model (every flag is an alert): recall {flags_only['recall']:.4f},"
             f" false-positive rate {flags_only['false_positive_rate']:.4f}."
             f" Our false-positive rate at that recall: {false_alarms_at_same_recall(test):.4f}"
+        )
+
+    ranking = delay_ranking(test)
+    if None not in ranking.values():
+        print(
+            f"Honest delays score below fraud in {ranking['delays_below_fraud']:.1%} of pairs;"
+            f" honest waiting payments below phantoms in {ranking['waiting_below_phantom']:.1%}"
         )
 
     if args.repeats > 0:
