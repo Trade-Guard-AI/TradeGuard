@@ -1,4 +1,4 @@
-# TradeGuard AI: How the Data Is Made
+# TradeGuard: How the Data Is Made
 
 Real bank and customs records are confidential, so **all companies, payments and customs declarations in this project are simulated**. Only the reference prices, usual countries of origin and product descriptions are real. Results show how well TradeGuard finds the cases we planted, not its accuracy on real records.
 
