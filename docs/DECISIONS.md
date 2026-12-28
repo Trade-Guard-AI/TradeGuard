@@ -1,10 +1,6 @@
-# Problems Found and How We Settled Them
+# Decisions: Problems Found and How We Settled Them
 
 Building TradeGuard meant testing each part against the others. This is a short record of the problems we found and what we decided. All figures are on simulated data.
-
-**Open:** none.
-
-## Settled
 
 | # | Problem | How it was settled |
 | --- | --- | --- |
@@ -21,7 +17,7 @@ Building TradeGuard meant testing each part against the others. This is a short 
 | 11 | Payments on arrival were all made on the delivery date, which is too neat. | They now vary from 0 to 60 days after delivery. |
 | 12 | A false payment on arrival could match an unclaimed shipment from the same supplier. | Kept as a known limit. A stricter rule would wrongly flag honest payments whose invoice number is missing or was replaced. |
 | 13 | Shell companies were too easy to find, because each group shared exactly the same details. | Groups are now connected in eight different ways, details are typed differently, and some honest companies share a building or a director's name. |
-| 14 | The change in issue 13 made earlier results out of date. | All figures were measured again on 28 December 2026. |
+| 14 | The change in number 13 made earlier results out of date. | All figures were measured again on 28 December 2026. |
 | 15 | No simulated phantom payment is 181 to 399 days old, but honest waiting payments often are, so the model can partly learn an age gap. | Kept as a known limit and tested. With the gap filled, 98.0% of fraud was caught and 0.9% of honest payments were flagged. The model found more phantoms than the flags alone (96.6% against 86.9%) but flagged more honest waiting payments (51.5% against 39.4%). |
 
 ## Reference: legal time limits for advance payments

@@ -86,6 +86,8 @@ The repo starts with this file, `README.md`, `requirements.txt`, `.gitignore`, `
 tradeguard/
   CLAUDE.md              # this file
   docs/DESIGN.md         # full design
+  docs/DATA.md           # how the data is made
+  docs/DECISIONS.md      # problems found and how they were settled; legal time limits
   README.md              # public overview for judges: problem, method, results, setup, data and limits; pictures in docs/images/
   requirements.txt
   .env.example           # copy to .env and add a Groq key; only needed for --llm
@@ -273,4 +275,4 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-28 | `app.py` compares company details with the cleaning rules of `network.py`, so details typed differently are still joined by a line | Role 5 |
 | 2026-12-28 | Paper: section 6 now states that no simulated phantom payment is 181 to 399 days old, and what changes when that gap is filled (issue 15). No code, data or columns changed | Role 1 |
 | 2026-12-28 | The concept paper is no longer in the repo. The team edits one shared Word file, which Role 1 shares. `docs/CONCEPT_PAPER.md` and `docs/VIDEO_ROLE1.md` were removed; the last versions are in the Git history | Role 1 |
-| 2026-12-28 | `README.md`, `docs/DESIGN.md`, `docs/DATA.md` and `docs/OPEN_ISSUES.md` rewritten for judges, with pictures in `docs/images/`. Roles, schedule and other teamwork notes were taken out of `docs/`; the old versions are in the Git history. If a result, rule or run command changes, update these files too. No code, data or columns changed | Role 1 |
+| 2026-12-28 | `README.md`, `docs/DESIGN.md`, `docs/DATA.md` and `docs/OPEN_ISSUES.md` (now `docs/DECISIONS.md`) rewritten for judges, with pictures in `docs/images/`. Roles, schedule and other teamwork notes were taken out of `docs/`; the old versions are in the Git history. If a result, rule or run command changes, update these files too. "Issue N" in this log means number N in `docs/DECISIONS.md`; report new problems in GitHub Issues. No code, data or columns changed | Role 1 |
