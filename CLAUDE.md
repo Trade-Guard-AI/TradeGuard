@@ -7,7 +7,7 @@ The full design is in `docs/DESIGN.md`. If this file and the design disagree, th
 
 TradeGuard AI follows every import payment that leaves Sri Lanka and flags the ones whose goods never arrive, or arrive looking wrong.
 
-- **Problem:** Sri Lanka loses an estimated USD 4.1 billion a year to trade misinvoicing (Global Financial Integrity). About USD 715 million was sent abroad between 2023 and 2026 as advance payments for imports that never arrived, often through 105 short-lived companies that kept changing names.
+- **Problem:** Trade misinvoicing is estimated at USD 4.1 billion a year for Sri Lanka, average for 2009 to 2017 (Global Financial Integrity). This is the value misinvoiced, so do not write "lost". About USD 715 million was sent abroad between 2023 and 2026 as advance payments for imports that never arrived, often through 105 short-lived companies that kept changing names.
 - **Blind spot:** Customs checks a payment only when a customs declaration is filed for a shipment. If goods never arrive, no declaration exists, so nothing is checked.
 - **Our approach:** start from the payment and ask: did the goods arrive, and do they match what was paid for?
 - **Competition:** AIconomy International AI Challenge 2026/27 (Sri Lanka Edition). Deliverables: working prototype, 3 to 5 page concept paper, video of at most 10 minutes.
@@ -86,7 +86,6 @@ The repo starts with this file, `README.md`, `requirements.txt`, `.gitignore`, `
 tradeguard/
   CLAUDE.md              # this file
   docs/DESIGN.md         # full design
-  docs/CONCEPT_PAPER.md  # concept paper; each role writes its own section
   README.md              # setup, run commands, who owns which file
   requirements.txt
   .env.example           # copy to .env and add a Groq key; only needed for --llm
@@ -119,14 +118,14 @@ Run order: generate_data, match, flags, network, rank, explain, evaluate, then `
 
 ### `src/generate_data.py` (Role 2)
 Reads: annual BACI trade data and matching country/product dictionaries (or explicit offline demo prices). Writes: `data/` payments, declarations, companies, reference_prices, labels.
-- [ ] Arguments `--payments N` (default 5000), `--seed 42`, `--out data`; choose `--demo-prices` or `--baci PATH --countries PATH --products PATH`
-- [ ] Companies, including about 40 shell companies in about 8 linked groups (shared address, director, bank account or previous name)
-- [ ] BACI-derived reference prices for 30 to 50 HS codes, with official product descriptions
-- [ ] Payments 2024-01-01 to 2026-12-01 with realistic amounts, products and origins
-- [ ] Declarations with realistic transit times per origin
-- [ ] All planted cases in section 2, with labels
-- [ ] About 20% messy matches (supplier-name typos, changed invoice numbers, split shipments)
-- [ ] Commit the 50-payment sample and related input tables to `samples/` tonight (use the BACI command in `docs/DATA.md`)
+- [x] Arguments `--payments N` (default 5000), `--seed 42`, `--out data`; choose `--demo-prices` or `--baci PATH --countries PATH --products PATH`
+- [x] Companies, including about 40 shell companies in about 8 linked groups (shared address, director, bank account or previous name)
+- [x] BACI-derived reference prices for 30 to 50 HS codes, with official product descriptions
+- [x] Payments 2024-01-01 to 2026-12-01 with realistic amounts, products and origins
+- [x] Declarations with realistic transit times per origin
+- [x] All planted cases in section 2, with labels
+- [x] About 20% messy matches (supplier-name typos, changed invoice numbers, split shipments)
+- [x] Commit the 50-payment sample and related input tables to `samples/` tonight (use the BACI command in `docs/DATA.md`)
 
 Done when: a full run finishes in seconds and every case type appears in the sample.
 
@@ -147,7 +146,7 @@ Reads: payments, declarations, matches, reference_prices. Writes: `outputs/flags
 - [x] `wrong_goods`: the first 4 digits of the declared and paid HS codes differ, or the first 4 match, the last 2 differ and description similarity is below 80 out of 100 (not checked if a description is blank), on declarations holding at least half of the declared value
   - Why: HS codes decide the duty, while descriptions are free text and vary for the same product.
   - Known limit: goods misdescribed under the correct HS code are not flagged.
-- [x] `overpriced`: paid USD per kg above the reference high
+- [x] `overpriced`: paid USD per kg more than 1.5 times the reference high
 - [x] `detail` text includes the numbers behind the flag
 
 Done when: each flag type fires on its planted cases in the sample.
@@ -188,7 +187,7 @@ With `--repeats 20` (full data only, for the paper) it also reads the other inpu
 - [x] Honest waiting payments reported apart from completed delays; `flags_only` shown to measure what the model adds
 - [x] Repeated splits, also with linked shell companies kept together (companies with a blank `cluster_id` are split one by one)
 - [x] How often honest delays rank below fraud, for paper sections 6 and 7
-- [ ] Results table ready for paper section 6
+- [x] Results table ready for paper section 6
 
 ### `src/explain.py` (Role 5)
 Reads: payments, companies (for company age), matches, scores, flags, company_links. Writes: `outputs/alerts.csv`.
@@ -272,3 +271,5 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-28 | `match.py` also compares supplier names as written, so a misplaced space ("Indi aSummit") no longer causes a missed match. Columns are unchanged. Paper figures and `docs/data_sources/matching_check.txt` measured again, also after issue 13 | Role 1 |
 | 2026-12-28 | Issue 13: shell groups are connected in eight different ways, company details are typed differently, and some honest companies share a building or a director's name. Only `companies.csv` changes; regenerate `data/`. `network.py` no longer finds every group; see `docs/data_sources/links_check.txt` | Role 5, for Role 2 |
 | 2026-12-28 | `app.py` compares company details with the cleaning rules of `network.py`, so details typed differently are still joined by a line | Role 5 |
+| 2026-12-28 | Paper: section 6 now states that no simulated phantom payment is 181 to 399 days old, and what changes when that gap is filled (issue 15). No code, data or columns changed | Role 1 |
+| 2026-12-28 | The concept paper is no longer in the repo. The team edits one shared Word file, which Role 1 shares. `docs/CONCEPT_PAPER.md` and `docs/VIDEO_ROLE1.md` were removed; the last versions are in the Git history | Role 1 |

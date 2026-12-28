@@ -28,12 +28,12 @@ Run each module on its own the same way, for example `python src/match.py --inpu
 
 ## Status
 
-All modules are built, and the full pipeline runs. Open questions between modules are in [`docs/OPEN_ISSUES.md`](docs/OPEN_ISSUES.md).
+All modules are built, and the full pipeline runs. Issues between modules, and how they were settled, are in [`docs/OPEN_ISSUES.md`](docs/OPEN_ISSUES.md).
 
 | File | Owner |
 | --- | --- |
 | `src/generate_data.py` | Role 2 |
 | `src/match.py` | Role 1 |
-| `src/flags.py`, `src/network.py`, `src/run_pipeline.py` | Role 4 |
+| `src/flags.py`, `src/llm_check.py`, `src/network.py`, `src/run_pipeline.py` | Role 4 |
 | `src/rank.py`, `src/evaluate.py` | Role 3 |
 | `src/explain.py`, `src/app.py` | Role 5 |
