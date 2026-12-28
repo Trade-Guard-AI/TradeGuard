@@ -27,7 +27,7 @@ Real bank and customs records are confidential. We use **synthetic companies, pa
 
 | Table | Rows |
 | --- | --- |
-| companies | ~500 (about 40 shell companies in about 8 linked groups) |
+| companies | ~500 (about 40 shell companies in about 8 linked groups, each connected differently; some honest companies share a building or a director's name; see `docs/DATA.md`) |
 | payments | ~5,000 |
 | declarations | ~6,000 |
 | reference_prices | 30 to 50 HS codes |
@@ -60,6 +60,8 @@ Shipment simulation bounds: draw a USD 5,000-500,000 target budget, then derive 
 | `companies.csv` | tin, company_name, registration_date, address, directors, bank_account, previous_names |
 | `reference_prices.csv` | hs_code, median_usd_per_kg, low_usd_per_kg, high_usd_per_kg, usual_origin_countries |
 | `labels.csv` | payment_id, fraud_type (none / phantom / undervalued / wrong_goods / overpriced), is_legitimate_delay, is_open |
+
+In `companies.csv`, several names in `directors` or `previous_names` are separated by `;`.
 
 `labels.csv` is for training and evaluation only. **Only `evaluate.py` and `rank.py` may read it, and `rank.py` may use the labels of training companies only.**
 
@@ -267,3 +269,5 @@ Python 3.11, pandas, rapidfuzz, sentence-transformers (optional), scikit-learn, 
 | 2026-12-27 | `alerts.csv` also lists payments to watch: no flag, no matched goods, `risk_score` of 0.4 or more. Columns are unchanged; to count alerts only, keep payment_ids that are in `flags.csv`. `explain.py` also reads matches. The dashboard has a Watch list tab and shows risk as High, Medium or Low | Role 5 |
 | 2026-12-27 | Fixed `evaluate.py --repeats`: companies with a blank `cluster_id` were kept together as one group, so the `by_cluster` figures measured before this were wrong. `scores.csv` and `results.csv` are not affected. `results_repeated.csv` also reports how often honest delays rank below fraud | Role 3 |
 | 2026-12-28 | Issue 11: on-arrival payment dates now vary from 0 to 60 days after delivery and never exceed the snapshot. Sample/full BACI data and issue 8 matching report regenerated. | Role 2 |
+| 2026-12-28 | Issue 13: shell groups are connected in eight different ways, company details are typed differently, and some honest companies share a building or a director's name. Only `companies.csv` changes; regenerate `data/`. `network.py` no longer finds every group; see `docs/data_sources/links_check.txt` | Role 5, for Role 2 |
+| 2026-12-28 | `app.py` compares company details with the cleaning rules of `network.py`, so details typed differently are still joined by a line | Role 5 |

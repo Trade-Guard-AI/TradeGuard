@@ -212,3 +212,20 @@ def test_renamed_company_is_joined_to_its_former_name():
     finally:
         app.svg_image = original
     assert drawn[0].count("<circle") == 2  # New Ltd and Old Ltd only
+
+
+def test_details_typed_differently_are_still_joined():
+    def member(name, address, directors, account):
+        return {"company_name": name, "previous_names": "", "address": address, "directors": directors,
+                "bank_account": account, "registration_date": "", "paid": 1.0, "to_check": 0.0}
+    drawn = []
+    original = app.svg_image
+    app.svg_image = lambda svg, *rest: drawn.append(svg) or ""
+    try:
+        app.network_html([
+            member("A Ltd", "105, Harbour Road, Colombo", "Director 0006", "LK-000000000006"),
+            member("B Ltd", "No. 105, Harbour Rd., Colmbo", "0006, DIRECTOR; Director 0507", "lk 0000 0000 0006"),
+            member("C Ltd", "106, Harbour Road, Colombo", "Director 0008", "LK-000000000008")])
+    finally:
+        app.svg_image = original
+    assert drawn[0].count("<circle") == 6  # A and B, joined by address, director and account; C by nothing
